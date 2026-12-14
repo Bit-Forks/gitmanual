@@ -1,6 +1,6 @@
-# Self-hosting gitmanual
+# Self-hosting GitManual
 
-Running gitmanual locally needs nothing but Node.js. A public deployment needs three things: a **GitHub token**, a **database** and the **site's address**. This guide sets them up on Vercel and Turso (both have free tiers), but any Node.js host works.
+Running GitManual locally needs nothing but Node.js. A public deployment needs three things: a **GitHub token**, a **database** and the **site's address**. This guide sets them up on Vercel and Turso (both have free tiers), but any Node.js host works.
 
 - [1. Run it locally](#1-run-it-locally)
 - [2. A GitHub token](#2-a-github-token)
@@ -9,6 +9,7 @@ Running gitmanual locally needs nothing but Node.js. A public deployment needs t
 - [5. Optional: rising repos, every day](#5-optional-rising-repos-every-day)
 - [6. Optional: AI guides](#6-optional-ai-guides)
 - [7. Optional: Finds from a Facebook Page](#7-optional-finds-from-a-facebook-page)
+- [Private repos (Connect GitHub)](#private-repos-connect-github)
 - [All settings](#all-settings)
 
 ## 1. Run it locally
@@ -49,7 +50,7 @@ turso db show gitmanual --url            # → TURSO_DATABASE_URL
 turso db tokens create gitmanual         # → TURSO_AUTH_TOKEN
 ```
 
-Tables are created on the first request, and new columns are added automatically on upgrades. If a deployment has no database, gitmanual still works, just with no cache, shelf or votes.
+Tables are created on the first request, and new columns are added automatically on upgrades. If a deployment has no database, GitManual still works, just with no cache, shelf or votes.
 
 ## 4. Deploy to Vercel
 
@@ -140,19 +141,44 @@ Your AI can actually SEE your screen now? 😳
 
 A file with the same `url` as a synced post overrides it, which is handy for fixing a caption.
 
+## Private repos (Connect GitHub)
+
+A private repo's page offers two ways in: **Connect GitHub** (the GitManual GitHub App, read-only, on the repos the visitor picks) or a **fine-grained token** they paste (kept in their browser). Either way the manual is built for that request only and never saved, listed, voted on or sent to an AI service ([`app/api/private`](../app/api/private/route.ts)).
+
+To turn on Connect GitHub, create a GitHub App at [github.com/settings/apps/new](https://github.com/settings/apps/new):
+
+- **Callback URL** and **Setup URL**: `https://<your-site>/api/github/callback`. Tick **Request user authorization (OAuth) during installation** and **Redirect on update**; leave **Expire user authorization tokens** on.
+- **Webhook**: off.
+- **Repository permissions**: **Contents: Read-only** (Metadata: Read-only is added automatically). Nothing else.
+- **Where can it be installed**: Any account.
+
+Then generate a client secret and set `GITHUB_APP_SLUG` (from `github.com/apps/<slug>`), `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` and `SESSION_SECRET` (`openssl rand -hex 32`).
+
+The JSON API and the MCP server open private repos too, with a free GitManual API key (`Authorization: Bearer gm_…`, made at `/developers`) and your own read-only token as `X-GitHub-Token`. Public repos ignore the token; private answers are never saved or cached. Without a key, the API and MCP server answer 60 requests an hour (10 new repos a day); a free key raises that to 250 requests and 50 new repos an hour. Besides manuals, the API has `/api/v1/search` (the shelf, with filters), `/api/v1/lists` and `/api/v1/lists/{slug}`, and `/api/v1/alternatives` (similar repos that run on a system); the MCP server has a tool for each. Full docs: [`/developers`](https://gitmanual.com/developers).
+
+```bash
+curl -H "Authorization: Bearer $GITMANUAL_KEY" -H "X-GitHub-Token: $GITHUB_TOKEN" \
+  "https://gitmanual.com/api/v1/manual?repo=acme/internal-app&os=mac&format=md"
+```
+
 ## All settings
 
-| Variable | Needed | What for |
-|---|---|---|
-| `GITHUB_TOKEN` | production | GitHub API limit 60 → 5,000 requests/hour |
-| `NEXT_PUBLIC_SITE_URL` | production | Canonical links, sitemap, share images and posters |
-| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | production | Hosted database. Locally a SQLite file is used |
-| `GITMANUAL_DB` | | Path of the local SQLite file (default `data/gitmanual.db`) |
-| `ANTHROPIC_API_KEY` | | "Write my guide" (Claude); without it, "Ask Claude / ChatGPT" links |
-| `NEXT_PUBLIC_REPO_URL` | | GitHub link with stars in the menu; "Report a wrong setup" |
-| `FINDS_NAME`, `FINDS_ABOUT`, `FINDS_URL`, `FINDS_AVATAR` | | The Finds page (on when `FINDS_NAME` is set) |
-| `FB_PAGE_ID`, `FB_PAGE_TOKEN`, `FB_GRAPH_VERSION` | | Facebook Page sync (Graph API version defaults to `v23.0`) |
-| `CRON_SECRET` | with the sync | Protects `/api/cron/facebook` |
-| `NEXT_CHROME_EXTENSION_URL` | | The browser extension's store page: a link in the footer and on the home page |
-| `LIMIT_SALT` | production | Any long random string; keeps the daily visitor codes used for rate limits unguessable |
-| `RATE_LIMITS` | | `off` turns rate limits off (they're on by default; see `lib/limit.ts`) |
+All settings are environment variables, and every one is optional for local use. See [`.env.example`](../.env.example).
+
+| Variable | What for |
+|---|---|
+| `GITHUB_TOKEN` | GitHub API limit 60 → 5,000 requests/hour. **Needed in production** |
+| `GITMANUAL_DB` | Path of the local SQLite file (default `data/gitmanual.db`) |
+| `NEXT_PUBLIC_SITE_URL` | The site's address, for canonical links, the sitemap and share images. **Needed in production** |
+| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Hosted database for history, cache and votes. **Needed in production** (falls back to a local file in development) |
+| `ANTHROPIC_API_KEY` | Optional: "Write my guide", the repo chat and Deep Inspection (Claude) |
+| `CHAT_ENABLED`, `CHAT_MODEL` | Optional: `CHAT_ENABLED=on` turns on "Ask about this repo" (needs the key, the GitHub App and a database). `CHAT_MODEL` picks the model |
+| `PRO_ENABLED`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Optional: [GitManual Pro](https://gitmanual.com/pro) through Stripe. Run `npm run stripe:setup` once and add a webhook at `/api/stripe/webhook` |
+| `NEXT_PUBLIC_CARBON_SERVE`, `NEXT_PUBLIC_CARBON_PLACEMENT` | Optional: one Carbon ad on manual, shelf, list and developer pages (hidden for Pro). `next dev` shows a placeholder |
+| `INDEXNOW_KEY` | Optional: tells Bing and others about each new manual right away |
+| `NEXT_CHROME_EXTENSION_URL`, `PRODUCT_HUNT_URL` | Optional: links to the extension's store page and to a launch page |
+| `NEXT_PUBLIC_REPO_URL` | Your fork's GitHub URL: a GitHub link with stars in the menu, and "Report a wrong setup" |
+| `RATE_LIMITS`, `LIMIT_SALT` | Limits are on by default (new analyses 40/hour per visitor and 1,000/hour in all, new AI guides 5/day and 100/day, votes once per repo and system a day). `RATE_LIMITS=off` turns them off; `LIMIT_SALT` is any random string that keeps visitor codes unguessable |
+| `FINDS_*`, `FB_PAGE_*`, `CRON_SECRET` | Optional [Finds](#7-optional-finds-from-a-facebook-page) page: posts from a Facebook Page, each linked to its manual |
+| `GITHUB_APP_*`, `SESSION_SECRET` | Optional: "Connect GitHub" for [private repos](#private-repos-connect-github), and sign-in for saved repos, the chat, Pro and free API keys. Without them, visitors can still paste their own read-only token |
+| `ADMIN_GITHUB_LOGINS` | Optional: GitHub usernames who can open `/admin`: API keys, chat and AI spend, saves and interest stats |
