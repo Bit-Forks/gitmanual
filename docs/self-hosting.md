@@ -14,7 +14,7 @@ Running gitmanual locally needs nothing but Node.js. A public deployment needs t
 ## 1. Run it locally
 
 ```bash
-git clone https://github.com/zainudinnoori/gitmanual.git
+git clone https://github.com/zainnoori/gitmanual.git
 cd gitmanual
 npm install
 cp .env.example .env.local

@@ -38,7 +38,7 @@ export function GET() {
 
 - New repos are read from GitHub on first request and cached for 12 hours; lookups of new repos are rate-limited per key, or per visitor without one.
 - Commands come from the repo's files or well-known installers (Homebrew, winget, apt, nvm, uv…). Show them to the user before running anything.
-- Source: https://github.com/zainudinnoori/gitmanual
+- Source: https://github.com/zainnoori/gitmanual
 `;
   return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=86400" } });
 }

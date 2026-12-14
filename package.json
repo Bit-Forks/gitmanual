@@ -14,10 +14,10 @@
   "homepage": "https://gitmanual.com",
   "repository": {
     "type": "git",
-    "url": "https://github.com/zainudinnoori/gitmanual.git"
+    "url": "https://github.com/zainnoori/gitmanual.git"
   },
   "bugs": {
-    "url": "https://github.com/zainudinnoori/gitmanual/issues"
+    "url": "https://github.com/zainnoori/gitmanual/issues"
   },
   "license": "MIT",
   "engines": {

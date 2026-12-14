@@ -16,10 +16,18 @@
 
 <p align="center">
   <a href="https://www.producthunt.com/products/gitmanual?launch=gitmanual"><img src="https://img.shields.io/badge/Product%20Hunt-upvote%20us-da552f?logo=producthunt&logoColor=white" alt="gitmanual on Product Hunt" /></a>
-  <a href="https://gitmanual.com/zainudinnoori/gitmanual"><img src="https://gitmanual.com/zainudinnoori/gitmanual/badge.svg" alt="Setup manual" /></a>
+  <a href="https://gitmanual.com/zainnoori/gitmanual"><img src="https://gitmanual.com/zainnoori/gitmanual/badge.svg" alt="Setup manual" /></a>
   <a href="https://chromewebstore.google.com/detail/gitmanual-setup-manual-fo/pligngoaodepejbdcdanjakbnejbmdkn"><img src="https://img.shields.io/badge/Chrome-extension-15161a?logo=googlechrome&logoColor=white" alt="Chrome extension" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ff6b2c" alt="MIT license" /></a>
+  <a href="https://github.com/sponsors/zainnoori"><img src="https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub" /></a>
+  <a href="https://ko-fi.com/zainnoori"><img src="https://img.shields.io/badge/Ko--fi-support-F16061?logo=ko-fi&logoColor=white" alt="Support on Ko-fi" /></a>
 </p>
+
+<!-- sponsor:start -->
+
+<p align="center"><b>Ad space</b> · <a href="https://gitmanual.com/advertise">Advertise your product here.</a></p>
+
+<!-- sponsor:end -->
 
 ![Changing github.com/ollama/ollama to gitmanual.com/ollama/ollama opens its setup manual](docs/demo.gif)
 
@@ -104,10 +112,10 @@ Analyses are cached for 12 hours, and every manual is server-rendered, so search
 
 ## Quick start
 
-Requires **Node.js 20.9+**. Or follow [gitmanual's own manual](https://gitmanual.com/zainudinnoori/gitmanual), with steps and a setup script for your system.
+Requires **Node.js 20.9+**. Or follow [gitmanual's own manual](https://gitmanual.com/zainnoori/gitmanual), with steps and a setup script for your system.
 
 ```bash
-git clone https://github.com/zainudinnoori/gitmanual.git
+git clone https://github.com/zainnoori/gitmanual.git
 cd gitmanual
 npm install
 cp .env.example .env.local   # optional: add a GITHUB_TOKEN (recommended)
@@ -174,7 +182,7 @@ curl -H "Authorization: Bearer $GITMANUAL_KEY" -H "X-GitHub-Token: $GITHUB_TOKEN
 
 The quickest route is **Vercel + Turso** (both have free tiers): create a Turso database, add the variables above, and deploy. The step-by-step version is in [docs/self-hosting.md](docs/self-hosting.md).
 
-<a href="https://vercel.com/new/clone?repository-url=https://github.com/zainudinnoori/gitmanual&env=GITHUB_TOKEN,TURSO_DATABASE_URL,TURSO_AUTH_TOKEN,NEXT_PUBLIC_SITE_URL&envDescription=See%20docs%2Fself-hosting.md&project-name=gitmanual"><img src="https://vercel.com/button" alt="Deploy with Vercel" height="20" /></a>
+<a href="https://vercel.com/new/clone?repository-url=https://github.com/zainnoori/gitmanual&env=GITHUB_TOKEN,TURSO_DATABASE_URL,TURSO_AUTH_TOKEN,NEXT_PUBLIC_SITE_URL&envDescription=See%20docs%2Fself-hosting.md&project-name=gitmanual"><img src="https://vercel.com/button" alt="Deploy with Vercel" height="20" /></a>
 
 ## Project structure
 
