@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Found it on GitHub? Get it running.</b><br />
-  Find out if a repo runs on your computer, then follow the exact steps for macOS, Windows or Linux.<br />
+  Check if a GitHub project will run on your computer and get step-by-step setup instructions for macOS, Windows or Linux.<br />
   Free and open source.
 </p>
 
@@ -25,7 +25,7 @@
 
 ## Just change one word
 
-In any GitHub link, change **hub** to **manual**:
+Replace **hub** with **manual** in any GitHub repository URL:
 
 <p align="center">
   <code>github.com/ollama/ollama</code> &nbsp;→&nbsp; <code><b>gitmanual.com</b>/ollama/ollama</code>
@@ -37,7 +37,7 @@ You get a setup manual for that repo, made from its own files. No sign-up.
 
 | Repo | What you'll see |
 |---|---|
-| [ollama/ollama](https://gitmanual.com/ollama/ollama) | Runs everywhere: the right download for your system and chip |
+| [ollama/ollama](https://gitmanual.com/ollama/ollama) | Available for macOS, Windows and Linux: the right download for your system and chip |
 | [exelban/stats](https://gitmanual.com/exelban/stats) | A macOS-only app: on Windows or Linux, you get similar apps that do run there |
 | [louislam/uptime-kuma](https://gitmanual.com/louislam/uptime-kuma) | A self-hosted app: Docker or Node setup, step by step |
 
@@ -45,13 +45,13 @@ If GitManual saves you an afternoon, a ⭐ on this repo helps other people find 
 
 <!-- sponsor:start -->
 
-<p align="center"><sub><b>Ad space</b> · <a href="https://gitmanual.com/advertise">Advertise your product here.</a></sub></p>
+<p align="center"><sub><b>Your product here</b> · <a href="https://gitmanual.com/advertise">Sponsor GitManual and reach developers setting up new tools</a></sub></p>
 
 <!-- sponsor:end -->
 
 ## Why GitManual?
 
-You find a great project, open the README, and it starts with `npm install`. Which Node version? Do you need Docker? Does it even run on Windows? You often find out an hour later, halfway through an error.
+You find a great project, open the README, and it starts with `npm install`. Which Node version? Do you need Docker? Does it even run on Windows? An hour later, you're still troubleshooting installation errors.
 
 GitManual answers those questions **before you clone anything**, and gives you steps written for your system.
 
@@ -59,14 +59,14 @@ GitManual answers those questions **before you clone anything**, and gives you s
 
 <a href="https://gitmanual.com/ollama/ollama"><img src="docs/manual.png" alt="The setup manual for ollama/ollama: 'Yes, it installs on your macOS', the license and maintenance checks, and where to start" /></a>
 
-- **Will it work on my device?** A yes, maybe or no for your system and chip, with the reasons. If it won't, you get similar projects that do run on yours.
+- **Will it work on my device?** A yes, maybe or no for your system and chip, with the reasons. If it won't, you get alternatives that support your system.
 - **Start here:** the best way in: a download, the maintainers' own guide, a setup script or GitHub Codespaces.
 - **Parts list and steps:** what to install, then copy-paste commands for macOS, Windows or Linux, with fixes for common errors.
 - **Setup script:** the same steps as one `setup.sh` or `setup.ps1`. It stops at the first error and skips what's already installed.
 - **Ask about this repo:** answers to setup questions from the repo's own files.
-- **Before you start:** the license, whether it's still maintained, and how widely it's used.
+- **Before you start:** the license, maintenance activity, and how widely it's used.
 
-Plus [the shelf](https://gitmanual.com/shelf), every repo people have looked up, and [lists](https://gitmanual.com/lists) per system, like self-hosted apps or AI tools that run on Windows.
+Explore [the shelf](https://gitmanual.com/shelf) to discover public repositories people are setting up, or browse [lists](https://gitmanual.com/lists) by operating system and use case, like self-hosted apps or AI tools that run on Windows.
 
 ## Browser extension
 
@@ -76,8 +76,21 @@ Plus [the shelf](https://gitmanual.com/shelf), every repo people have looked up,
 
 ## For AI assistants and developers
 
-- **MCP server:** `claude mcp add --transport http gitmanual https://gitmanual.com/mcp`, or add `https://gitmanual.com/mcp` as a custom connector in Claude, Cursor and other clients. No login needed.
-- **JSON API:** `https://gitmanual.com/api/v1/manual?repo=owner/repo&os=mac`. Docs and free API keys: [/developers](https://gitmanual.com/developers).
+**MCP server**, no login needed. In Claude Code:
+
+```bash
+claude mcp add --transport http gitmanual https://gitmanual.com/mcp
+```
+
+In Claude, Cursor and other clients, add `https://gitmanual.com/mcp` as a custom connector.
+
+**JSON API**
+
+```
+GET https://gitmanual.com/api/v1/manual?repo=ollama/ollama&os=mac
+```
+
+[Documentation and free API keys →](https://gitmanual.com/developers)
 
 ## Add GitManual to your README
 
@@ -89,19 +102,11 @@ Maintainers: help newcomers get your project running. Add this badge and swap in
 [![Setup manual](https://gitmanual.com/owner/repo/badge.svg)](https://gitmanual.com/owner/repo)
 ```
 
-## GitManual Pro
-
-Everything above stays free. [Pro](https://gitmanual.com/pro) adds:
-
-- **Deep Inspection:** a report on a repo before you rely on it: setup steps the README leaves out, license terms, exposed secrets, vulnerable dependencies, and whether it's still alive.
-- **The AI helper without a daily limit**, on the site and in the extension.
-- **PDF manuals** and **no ads**.
-
 ## How it works
 
 - **No cloning, no running code.** GitManual reads the repo's setup files through the GitHub API: the README, package manifests, version pins, Docker and CI files, and `.env` examples.
-- **Rules, not guesses.** The stack, versions, system support and steps come from rules you can read in [`lib/`](lib/). AI is used only for the repo chat, written guides and Deep Inspection.
-- **Your system stays in your browser.** The page works out your system and chip on your side and compares them with what the repo supports.
+- **Rule-based detection.** The stack, versions, system support and steps come from rules you can read in [`lib/`](lib/). AI is used only for the repo chat, written guides and Deep Inspection.
+- **Local compatibility checks.** GitManual detects your operating system and processor in your browser and compares them with the project's requirements.
 - **Private repos stay private.** With Connect GitHub (read-only) or your own token, a private repo's manual is made for that request only, never saved, listed or sent to an AI service.
 
 Verdicts can be wrong when a README doesn't say what a project supports. [How it works](https://gitmanual.com/how-it-works) explains the verdicts and their limits.
@@ -111,9 +116,13 @@ Verdicts can be wrong when a README doesn't say what a project supports. [How it
 Requires **Node.js 20.9+**.
 
 ```bash
-git clone https://github.com/zainnoori/gitmanual.git && cd gitmanual
-npm install && npm run dev
+git clone https://github.com/zainnoori/gitmanual.git
+cd gitmanual
+npm install
+npm run dev
 ```
+
+Then open <http://localhost:3000> in your browser.
 
 It works out of the box with a local SQLite file. Settings, a database and deploying are in the [self-hosting guide](docs/self-hosting.md).
 
@@ -124,6 +133,14 @@ It works out of the box with a local SQLite file. Settings, a database and deplo
 Wrong steps for a repo? That's the most useful bug report there is. [Open an issue](../../issues/new/choose) with the repo link, or fix a rule yourself: [CONTRIBUTING.md](CONTRIBUTING.md) explains where things live.
 
 Known gaps: apps in subfolders of big repos (monorepos), system support a README doesn't mention, and install guides that live only on a project's website.
+
+## GitManual Pro
+
+The core setup experience is free. [Pro](https://gitmanual.com/pro) adds:
+
+- **Deep Inspection:** a report on a repo before you rely on it: setup steps the README leaves out, license terms, exposed secrets, vulnerable dependencies, and maintenance activity.
+- **The AI helper without a daily limit**, on the site and in the extension.
+- **PDF manuals** and **no ads**.
 
 ## Support GitManual
 
