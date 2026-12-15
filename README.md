@@ -1,5 +1,8 @@
 <h1 align="center">
-  <img src="docs/logo.svg" width="44" height="44" alt="" align="center" /> GitManual
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme-title-dark.png" />
+    <img src="docs/readme-title-light.png" width="338" height="68" alt="GitManual" />
+  </picture>
 </h1>
 
 <p align="center">
