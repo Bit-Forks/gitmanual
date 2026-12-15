@@ -1,7 +1,7 @@
 import type { TreeEntry } from "./github";
 import { cpuNeed, type CpuNeed } from "./hardware";
 import { OS_LIST, adaptCommand, dockerInstall, miseInstall, pythonVenv, runtimeInstall, type OS } from "./os";
-import { COMPAT_SECTIONS, UNDO_SECTIONS, extractReadmeSection, listSteps, tipsFor, toolNamed, toolsFor, type ListStep, type ReadmeSection } from "./readme";
+import { COMPAT_SECTIONS, UNDO_SECTIONS, extractReadmeSection, listSteps, tipsFor, toolNamed, toolsFor, type ListStep, type ReadmeBlock, type ReadmeSection } from "./readme";
 
 export type Item = { name: string; detail?: string; source: string };
 export type EnvVar = { name: string; example: string; secret: boolean; optional?: boolean; source: string };
@@ -773,7 +773,31 @@ export function analyze(
   const readmeText = readmeOf(files);
   const readme = extractReadmeSection(readmeText);
   // Our clone step already covers cloning, so drop it from the README's commands.
-  const readmeCmds = (readme?.commands ?? []).filter((c) => !/^git clone\b/.test(c) && !/^cd \S+$/.test(c));
+  const notClone = (cs: string[]) => cs.filter((c) => !/^git clone\b/.test(c) && !/^cd \S+$/.test(c));
+  const readmeCmds = notClone(readme?.commands ?? []);
+  // The README's commands for one system, in the README's own structure (lib/readme.ts blocks): the blocks whose title
+  // names this system or none, minus the asides (undo, options for some readers), which become their own labelled
+  // steps. Nothing is dropped: a system the README gives no block of its own keeps every main block, and a section
+  // that's all asides keeps them as its steps, as before.
+  const readmeFor = (os: OS) => {
+    const blocks = readme?.blocks ?? [];
+    if (!blocks.length) return { cmds: readmeCmds, options: [] as ReadmeBlock[], undo: [] as ReadmeBlock[], forOthers: null as string | null };
+    const mine = (b: ReadmeBlock) => !b.os || b.os.includes(os);
+    const main = blocks.filter((b) => !b.aside);
+    let use = main.filter(mine);
+    let forOthers: string | null = null;
+    if (!use.length && main.length) {
+      use = main;
+      forOthers = [...new Set(main.map((b) => b.title).filter(Boolean))].join(", ") || null;
+    }
+    if (!use.length) use = blocks.filter((b) => b.aside === "option" && mine(b));
+    return {
+      cmds: notClone(use.flatMap((b) => b.commands)), // in the README's order, repeats kept (a second "cd" matters)
+      options: blocks.filter((b) => b.aside === "option" && mine(b) && !use.includes(b)),
+      undo: blocks.filter((b) => b.aside === "undo" && mine(b)),
+      forOthers,
+    };
+  };
   const runtimeNames = new Set(runtimes.map((r) => r.name));
   // Built and run in Docker (no language stack of its own here): the container brings Python or Node, so the
   // README's pip or npm lines don't make them prerequisites; Docker is the one thing to install.
@@ -798,7 +822,8 @@ export function analyze(
   // The README's setup written as a numbered list of inline commands ("1. `scripts/build.sh` (on the host): builds
   // it"), used only when nothing else gave steps: no code blocks there, no install or run commands found.
   const listed: ListStep[] = readme && !readmeCmds.length && !installCmds.length && !runCmds.length ? listSteps(readme.markdown) : [];
-  const runsShellScripts = readmeCmds.some((c) => /\.sh\b/.test(c)) || listed.some((l) => /\.sh\b/.test(l.command));
+  // On Windows: the README's commands for Windows (a PowerShell block of its own isn't shell scripts).
+  const runsShellScripts = readmeFor("windows").cmds.some((c) => /\.sh\b/.test(c)) || listed.some((l) => /\.sh\b/.test(l.command));
   if (!stacks.length && shellScripts.length) stacks.push("Shell scripts");
   if (has("AGENTS.md") || has("CLAUDE.md")) {
     hints.push(`Has ${has("AGENTS.md") ? "AGENTS.md" : "CLAUDE.md"} — instructions for coding agents. You can open Claude Code (or another agent) in the cloned folder and ask it to do the setup for you.`);
@@ -941,18 +966,30 @@ export function analyze(
       });
     });
     if (useReadmeSteps) {
+      const mine = readmeFor(os);
+      const shell = mine.cmds.some((c) => /\.sh\b/.test(c));
       steps.push({
         title: `Follow the README: ${readme!.heading}`,
-        commands: readmeCmds,
+        commands: mine.cmds,
         from: "readme",
-        tips: tipsFor(readmeCmds),
-        note:
-          os === "windows" && runsShellScripts
+        tips: tipsFor(mine.cmds),
+        note: [
+          os === "windows" && shell
             ? "Run these in Git Bash (installed with Git) or WSL — not PowerShell. Do the README instructions above first."
             : "In the maintainers' order. Do the README instructions above first — they cover steps outside the terminal.",
+          mine.forOthers ? `The README gives these for: ${mine.forOthers}.` : null,
+        ]
+          .filter(Boolean)
+          .join(" "),
       });
-      if (undo?.commands.length) {
-        steps.push({ title: `To undo it later: ${undo.heading}`, commands: undo.commands, note: "From the README." });
+      // Options for some readers ("Port conflicts", another way to install), each under its own README title.
+      for (const b of mine.options)
+        steps.push({ title: `Optional: ${b.title ?? "more from the README"}`, commands: notClone(b.commands), from: "readme", note: "From the README. Only if it applies to you." });
+      // A separate undo section if the README has one (it may be the same "### Uninstall" found here), else this one's.
+      const undoCmds = undo?.commands.length ? undo.commands : mine.undo.flatMap((b) => b.commands);
+      if (undoCmds.length) {
+        const heading = undo?.heading ?? mine.undo.find((b) => b.title)?.title ?? "Uninstall";
+        steps.push({ title: `To undo it later: ${heading}`, commands: undoCmds, note: "From the README." });
       }
     }
     return steps;

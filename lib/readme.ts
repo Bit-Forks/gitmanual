@@ -1,6 +1,72 @@
 import type { OS } from "./os";
 
-export type ReadmeSection = { heading: string; markdown: string; commands: string[] };
+// blocks: the section's commands kept in the README's own structure. Each code block keeps the title it sits under (a
+// sub-heading, or a collapsed <details> block's summary), the systems that title names, and whether it's an aside: a
+// way to undo the setup ("Uninstall") or an option for some readers ("Port conflicts", "Other install paths"). So a
+// section with "### Windows" and "### Linux or macOS" gives each system its own commands, and an uninstall block is
+// never a setup step. commands stays the whole section, in order.
+export type ReadmeBlock = { title: string | null; os: OS[] | null; aside: "undo" | "option" | null; commands: string[] };
+export type ReadmeSection = { heading: string; markdown: string; commands: string[]; blocks: ReadmeBlock[] };
+
+// The systems a title or sentence names. "macOS-style" or "Windows-like" is a look, not a system.
+const SYSTEM_WORDS: [OS, RegExp][] = [
+  ["windows", /\bwindows\b|\bwsl2?\b|\bpowershell\b/i],
+  ["mac", /\bmac ?os\b|\bmac\b|\bapple silicon\b|\bos x\b/i],
+  ["linux", /\blinux\b|\bubuntu\b|\bdebian\b|\bfedora\b/i],
+];
+export function systemsNamed(text: string): OS[] {
+  const plain = text.replace(/\b(mac ?os|windows|linux)[- ](style|like|inspired|look)\b/gi, " ");
+  return SYSTEM_WORDS.filter(([, re]) => re.test(plain)).map(([os]) => os);
+}
+
+const UNDO_TITLE = /\b(uninstall(ing|ation)?|undo|revert(ing)?|remov(e|al|ing))\b/i;
+// Clearly not the main path: other ways in, and fixes for some readers' situations.
+const OPTION_TITLE = /\b(other|alternative|advanced|optional) (install(ation)?s?|ways?|methods?|paths?|options?|setups?)\b|\bport conflicts?\b|\btroubleshoot(ing)?\b|\bknown issues\b|\bcloud mode\b|^faq\b/i;
+const WINDOWS_LANGS = /^(powershell|ps1|pwsh|cmd|bat)$/i;
+
+function blocksFrom(body: string): ReadmeBlock[] {
+  const out: ReadmeBlock[] = [];
+  const stack: { level: number; text: string }[] = [];
+  let summary: string | null = null;
+  let fence: { lang: string; lines: string[] } | null = null;
+  const plain = (s: string) => s.replace(/<[^>]+>|[*_`]|:[\w+-]+:/g, "").trim();
+  for (const line of body.split("\n")) {
+    if (fence) {
+      if (/^\s*```/.test(line)) {
+        if (SHELL_LANGS.test(fence.lang)) {
+          const commands = commandsFrom("```\n" + fence.lines.join("\n") + "\n```");
+          if (commands.length) {
+            const chain = [...stack.map((h) => h.text), ...(summary ? [summary] : [])];
+            const title = chain.length ? chain[chain.length - 1] : null;
+            const named = systemsNamed(chain.join(" · "));
+            const os = named.length ? named : WINDOWS_LANGS.test(fence.lang) ? (["windows"] as OS[]) : null;
+            const aside = chain.some((t) => UNDO_TITLE.test(t)) ? "undo" : chain.some((t) => OPTION_TITLE.test(t)) || (summary && stack.some((h) => OPTION_TITLE.test(h.text))) ? "option" : null;
+            out.push({ title, os, aside, commands });
+          }
+        }
+        fence = null;
+      } else fence.lines.push(line);
+      continue;
+    }
+    const open = line.match(/^\s*```\s*([^\s`]*)/);
+    if (open) {
+      fence = { lang: open[1], lines: [] };
+      continue;
+    }
+    const h = line.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if (h) {
+      const level = h[1].length;
+      while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+      stack.push({ level, text: plain(h[2]) });
+      summary = null;
+      continue;
+    }
+    const s = line.match(/<summary>([\s\S]*?)<\/summary>/i);
+    if (s) summary = plain(s[1]);
+    if (/<\/details>/i.test(line)) summary = null;
+  }
+  return out;
+}
 
 // Ordered by how directly the section tells a newcomer what to do.
 const SECTION_PRIORITY = [
@@ -51,7 +117,7 @@ export function extractReadmeSection(
     // A numbered list of inline commands (listSteps) is the setup itself, however short.
     if (opts.requireCommands && !commands.length && body.length < 200 && !listSteps(body).length) continue;
     if (!opts.requireCommands && body.length < 40) continue;
-    return { heading: h.text, markdown: truncate(body, 5000), commands };
+    return { heading: h.text, markdown: truncate(body, 5000), commands, blocks: blocksFrom(body) };
   }
   return null;
 }

@@ -108,6 +108,7 @@ function classify(step: Step, os: OS, repoName: string): { lines: ScriptLine[]; 
   const isRun = /^Run it$/.test(step.title);
   const isTests = /^Run the tests$/.test(step.title);
   const isUndo = /^To undo it later/.test(step.title);
+  const isOptional = /^Optional: /.test(step.title); // the README's options for some readers (lib/detect.ts)
   const isReadme = /^Follow the README/.test(step.title);
   for (const raw of step.commands) {
     const command = raw.trim();
@@ -122,6 +123,7 @@ function classify(step: Step, os: OS, repoName: string): { lines: ScriptLine[]; 
       continue;
     }
     if (isUndo) lines.push({ kind: "skip", command, why: "only to undo the setup" });
+    else if (isOptional) lines.push({ kind: "skip", command, why: "optional, only if it applies to you" });
     else if (isTests) next.push(command);
     else if (isRun || LONG_RUNNING.test(command)) next.push(command);
     else if (PLACEHOLDER.test(command)) lines.push({ kind: "skip", command, why: "fill in your own values, then run it" });

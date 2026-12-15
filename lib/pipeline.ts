@@ -12,7 +12,7 @@ import { platformFiles, platformOnly } from "./platform";
 import { summarize } from "./summary";
 
 // Bump when the analysis output changes shape or rules, so saved copies are re-analyzed instead of shown.
-export const VERSION = 14; // 14: build-only Dockerfiles, Android APK releases in the will-it-work answer
+export const VERSION = 15; // 15: README commands per system (no uninstall or other systems' blocks as setup), "made for one system" ruled out by what the README supports
 
 export type RepoData = {
   version: number;

@@ -1,6 +1,7 @@
 import type { TreeEntry } from "./github";
 import type { Release } from "./install";
 import { OS_LIST, type OS } from "./os";
+import { systemsNamed } from "./readme";
 
 // "Made for one system": the dock for Windows 11, the macOS menu-bar app, the Wayland compositor. Without this, a
 // project with no download for your system read as "you'll build it yourself", which can't work when the code is
@@ -48,7 +49,8 @@ export function platformOnly(i: Input): PlatformOnly | null {
   //    cross-platform projects list every system).
   const intro = `${i.description ?? ""}\n${(i.readme ?? "").replace(/<[^>]+>|!\[[^\]]*\]\([^)]*\)|\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, " ").slice(0, 900)}`;
   // "Cross-platform", or several systems named together: what it says about itself doesn't single one out.
-  const several = /cross[- ]platform|multi[- ]platform|\b(Windows|macOS|Linux)\s*(,|\/|and|&)\s*(Windows|macOS|Linux)\b|all (major )?(platforms|operating systems)/i.test(intro);
+  // ("for Linux, Apple Silicon macOS, and Windows" names three, whatever stands between them.)
+  const several = /cross[- ]platform|multi[- ]platform|all (major )?(platforms|operating systems)/i.test(intro) || listsSystems(intro.split("\n").filter((l) => !NOT_SUPPORTED.test(l) && !/^\s*(#|\|)/.test(l)).join("\n")); // sentences only: headings and tables are read by readmeSupports
   if (!several) {
     if (/\b(for|on) Windows( 1[01])?\b|\bWindows[- ](only|1[01] (app|tool|utility|dock|taskbar))\b|\bWindows (taskbar|explorer|shell)\b|\bfor (the )?Windows (desktop|users)\b/i.test(intro))
       add("windows", "it describes itself as made for Windows");
@@ -94,12 +96,68 @@ export function platformOnly(i: Input): PlatformOnly | null {
   const ciOs = [...new Set(runners.map((r) => (/windows/.test(r) ? "windows" : /macos/.test(r) ? "mac" : /ubuntu|linux/.test(r) ? "linux" : null)).filter((x): x is OS => Boolean(x)))];
   if (ciOs.length === 1 && ciOs[0] !== "linux") add(ciOs[0], `its CI builds and tests on ${LABEL[ciOs[0]]} only`); // Linux-only CI is common for everything
 
-  // Ruled out: a download or CI for a second system means it's cross-platform, whatever else it says.
+  // Ruled out: it lists several systems itself ("native Mac and Windows apps"), or a download or CI for a second system
+  // means it's cross-platform, whatever else it says.
+  if (several) return null;
   const pick = (OS_LIST.filter((os) => found[os].length) as OS[]).sort((a, b) => found[b].length - found[a].length)[0];
   if (!pick) return null;
   if (assetOs.some((o) => o !== pick) || ciOs.some((o) => o !== pick && o !== "linux")) return null;
   if (OS_LIST.some((o) => o !== pick && found[o].length)) return null; // mixed signals: say nothing rather than guess
+  // The README says another system is supported: a section of commands headed with it ("### Windows"), or a support
+  // table row ("| Windows | Supported |"). When sources disagree, say less.
+  // (Not the README's install commands: "brew install" counts for Linux too, and Homebrew is how Mac-only apps ship.)
+  if (readmeSupports(i.readme).some((o) => o !== pick)) return null;
   // One of each kind of sign: three .csproj files are one reason, not three.
   const kinds = [...new Map(found[pick].map((x) => [x.replace(/\s*\([^)]*\)$/, ""), x])).values()];
   return { os: pick, sure: kinds.length >= 2, signals: kinds };
+}
+
+// Systems the README positively supports: a support table row that says so, or a heading that names systems and has
+// commands under it ("### Windows", "### Linux or macOS"). Not a row or heading that says it isn't supported.
+const NOT_SUPPORTED = /\bnot (yet )?(supported|available)\b|\bunsupported\b|\bcoming soon\b|\bplanned\b|\bno support\b|\b(does ?n[o'’]t|won['’]t|will not|is ?n[o'’]t|can['’]?not) (run|work|support)|❌/i;
+export function readmeSupports(readme: string | undefined): OS[] {
+  if (!readme) return [];
+  const out = new Set<OS>();
+  const lines = readme.split("\n");
+  for (const line of lines) {
+    const cells = line.match(/^\s*\|(.+)\|\s*$/)?.[1].split("|").map((c) => c.trim());
+    if (!cells || cells.length < 2 || NOT_SUPPORTED.test(line)) continue;
+    if (cells.slice(1).some((c) => /^(✅|✔️?|☑️?)|\b(supported|yes|stable|works)\b/i.test(c))) systemsNamed(cells[0]).forEach((o) => out.add(o));
+  }
+  let inFence = false;
+  const heads: { line: number; level: number; text: string }[] = [];
+  lines.forEach((l, n) => {
+    if (/^\s*```/.test(l)) inFence = !inFence;
+    const m = !inFence && l.match(/^(#{2,4})\s+(.+?)\s*#*\s*$/);
+    if (m) heads.push({ line: n, level: m[1].length, text: m[2] });
+  });
+  heads.forEach((h, k) => {
+    // Only a heading about a system ("Windows", "On macOS", "Linux or macOS (Apple Silicon)"), not any heading that
+    // mentions one in passing.
+    const words = h.text.replace(/[*_`]|\([^)]*\)/g, "").trim();
+    if (!/^((on|for|install(ing)?( on)?|setup( on)?)\s+)?[\w\s/&,+-]{0,40}$/i.test(words) || NOT_SUPPORTED.test(h.text)) return;
+    const named = systemsNamed(words);
+    if (!named.length || words.replace(/\b(on|for|or|and|install(ing)?|setup|mac ?os|mac|windows|wsl2?|linux|ubuntu|debian|fedora|apple silicon|os x)\b|[\s/&,+-]/gi, "").length > 0) return;
+    const next = heads.slice(k + 1).find((x) => x.level <= h.level);
+    if (/^\s*```/m.test(lines.slice(h.line + 1, next ? next.line : undefined).join("\n"))) named.forEach((o) => out.add(o));
+  });
+  return [...out];
+}
+
+// Systems named as a list: "Linux, Apple Silicon macOS, and Windows", "for Linux or Windows (WSL2)". A few words may
+// stand between them, but not a sentence: "brings the power of Windows alt-tab to macOS" compares two, it lists none.
+// Systems listed as what it makes ("macOS and Linux VMs on Apple Silicon") aren't systems it runs on.
+const SYS = String.raw`(?:windows|wsl2?|mac ?os|macs?|os x|linux)`;
+const LISTED = new RegExp(String.raw`\b${SYS}\b[^.;:\n]{0,30}?(?:,|\bor\b|\band\b|/|&)\s*(?:[\w-]+\s+){0,3}?${SYS}\b`, "i");
+function listsSystems(text: string): boolean {
+  const plain = text.replace(/\b(mac ?os|windows|linux)[- ](style|like|inspired|look)\b/gi, " ");
+  for (const m of plain.matchAll(new RegExp(LISTED.source, "gi"))) {
+    // "Windows, macOS and Linux virtual machines": systems it creates or runs inside, not systems it runs on.
+    const after = plain
+      .slice(m.index! + m[0].length, m.index! + m[0].length + 60)
+      .replace(new RegExp(String.raw`^(\s*(,|\bor\b|\band\b|/|&)\s*(?:[\w-]+\s+){0,2}?${SYS}\b)+`, "i"), ""); // the rest of the list
+    if (/^\s*(virtual machines?|vms?|guests?|isos?|(disk )?images?|containers?|installers? media)\b/i.test(after)) continue;
+    if (systemsNamed(m[0]).length >= 2) return true;
+  }
+  return false;
 }
