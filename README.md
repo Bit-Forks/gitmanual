@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="docs/readme-title.png" width="378" height="94" alt="GitManual" />
+  <img src="docs/readme-title.png" width="354" height="80" alt="GitManual" />
 </h1>
 
 <p align="center">
