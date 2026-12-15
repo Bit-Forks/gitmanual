@@ -194,9 +194,6 @@ function SponsorAd({ sponsor: s, className }: { sponsor: PublicSponsor; classNam
 
 // In-house, text links only (Carbon allows that), and only while no Carbon ad is showing. The box hops in once.
 function AdFallback({ className }: { className: string }) {
-  // "Advertise here" opens the site's contact form, so it shows only where that form is set up.
-  const [contact, setContact] = useState(false);
-  useEffect(() => setContact(Boolean(document.querySelector(".contact-open"))), []);
   return (
     <aside className={`${className} ad-fallback`} aria-label="Support gitmanual">
       <span className="ad-fallback-tag">No ad today</span>
@@ -217,11 +214,9 @@ function AdFallback({ className }: { className: string }) {
           </a>
         )}
       </div>
-      {contact && (
-        <Link className="ad-advertise" href="/advertise">
-          Want to advertise here?
-        </Link>
-      )}
+      <Link className="ad-advertise" href="/advertise">
+        Advertise here →
+      </Link>
     </aside>
   );
 }
