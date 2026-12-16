@@ -188,4 +188,5 @@ export type EmailContext = {
   to: string | null; // where it goes unless the admin types another address
   toNote: string | null; // why there's no address, or where it came from
   details: string | null; // the problem's message, so the reply can quote it
+  suggested?: { subject: string; body: string; verdict: string } | null; // a problem's "Check" reply (lib/triage.ts)
 };

@@ -812,6 +812,14 @@ code.flow-label { font: 600 var(--fs-meta)/1.4 var(--mono); background: none; bo
 .problems-text { min-width: 280px; max-width: 520px; }
 .problems-text p { margin: 0; white-space: pre-wrap; }
 .problems-text pre { margin: 6px 0 0; padding: 8px 10px; max-height: 220px; overflow: auto; border-radius: 8px; background: var(--paper); font: var(--fs-meta)/1.45 var(--mono); white-space: pre-wrap; }
+/* "Check" on a report (lib/triage.ts): the verdict, why, and a link to the drafted reply. */
+.problem-check { margin-top: 10px; padding: 8px 10px; border-left: 4px solid var(--steel); border-radius: 6px; background: var(--paper); }
+.problem-check strong { font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: 0.04em; }
+.problem-check p { margin: 4px 0 6px; }
+.problem-check.pc-fixed { border-left-color: var(--yes); }
+.problem-check.pc-manual { border-left-color: var(--no); }
+.problem-check.pc-computer, .problem-check.pc-site { border-left-color: var(--maybe); }
+.problem-check-error { margin-top: 8px !important; color: var(--wrench-2); }
 .problems-act { white-space: nowrap; }
 .problems-act small { white-space: normal; display: inline-block; max-width: 220px; }
 .replied { color: var(--pencil); }

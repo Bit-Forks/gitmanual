@@ -48,6 +48,9 @@ export const POOLS = {
   // README summaries on manuals (lib/summary.ts): one Haiku summary per README version, written after a manual is read from
   // GitHub, for the whole site (account "site"). About $0.001 each at most.
   summary: { answersPerDay: 3000, inProgress: 4, dailyUsd: 2 },
+  // "Check" on /admin/problems (lib/triage.ts): one Haiku diagnosis and reply draft per click, by an admin. About
+  // $0.002 each at most.
+  triage: { answersPerDay: 300, inProgress: 3, dailyUsd: 1 },
 } satisfies Record<string, Pool>;
 
 export type PoolName = keyof typeof POOLS;

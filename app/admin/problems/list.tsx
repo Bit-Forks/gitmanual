@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Problem, ProblemStatus } from "@/lib/db";
+import type { Problem, ProblemCheck, ProblemStatus } from "@/lib/db";
 import { OS_LABEL, OS_SLUG, type OS } from "@/lib/os";
-import { KIND_LABEL } from "@/lib/problems";
+import { fixIssueUrl, KIND_LABEL, VERDICTS } from "@/lib/problems";
+import { REPO_URL, SITE_URL } from "@/lib/site";
 
 type Show = ProblemStatus | "all";
 type From = "all" | "contact" | "site" | "manual";
@@ -30,6 +31,19 @@ export function ProblemsAdmin() {
   const [kind, setKind] = useState("");
   // Rebuild results per repo: "working", or what happened.
   const [rebuilt, setRebuilt] = useState<Record<string, string>>({});
+  // "Check" (lib/triage.ts): the saved result per report, and the ones running or failed.
+  const [checks, setChecks] = useState<Record<number, ProblemCheck>>({});
+  const [checking, setChecking] = useState<Record<number, string>>({});
+
+  async function check(p: Problem) {
+    setChecking((m) => ({ ...m, [p.id]: "working" }));
+    const res = await fetch("/api/admin/problems", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ check: p.id }) });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok && j.check) {
+      setChecks((m) => ({ ...m, [p.id]: j.check }));
+      setChecking(({ [p.id]: _, ...rest }) => rest);
+    } else setChecking((m) => ({ ...m, [p.id]: j.error ?? "Couldn't check it." }));
+  }
 
   async function rebuild(r: string) {
     setRebuilt((m) => ({ ...m, [r]: "working" }));
@@ -41,7 +55,9 @@ export function ProblemsAdmin() {
   const load = (s: Show) =>
     fetch(`/api/admin/problems?status=${s}`, { cache: "no-store" }).then(async (r) => {
       if (!r.ok) return setDenied(true);
-      setList((await r.json()).problems);
+      const j = await r.json();
+      setList(j.problems);
+      setChecks(j.checks ?? {});
     });
   useEffect(() => {
     setList(null);
@@ -187,6 +203,40 @@ export function ProblemsAdmin() {
                         <pre>{p.error}</pre>
                       </details>
                     )}
+                    {checks[p.id] && (
+                      <div className={`problem-check pc-${checks[p.id].verdict}`}>
+                        <strong>{VERDICTS[checks[p.id].verdict as keyof typeof VERDICTS] ?? checks[p.id].verdict}</strong>
+                        {checks[p.id].changed && <small> · the rebuild changed the steps</small>}
+                        <p>{checks[p.id].reason}</p>
+                        <a className="link" href={`/admin/email?kind=problem&id=${p.id}`}>
+                          Review the suggested reply →
+                        </a>
+                        {checks[p.id].verdict === "manual" && p.repo && (() => {
+                          const url = REPO_URL ? fixIssueUrl(REPO_URL, p, checks[p.id].reason, SITE_URL) : null;
+                          return url ? (
+                            <>
+                              {" "}
+                              <a
+                                className="btn btn-sm"
+                                href={url}
+                                target="_blank"
+                                rel="noreferrer"
+                                title="Opens a filled-in GitHub issue to read and submit. It's public: no name, email or message, and home folders are masked."
+                              >
+                                Send to fix
+                              </a>
+                            </>
+                          ) : (
+                            <small> Set NEXT_PUBLIC_REPO_URL to send it to GitHub.</small>
+                          );
+                        })()}
+                      </div>
+                    )}
+                    {checking[p.id] && checking[p.id] !== "working" && (
+                      <p className="problem-check-error" role="alert">
+                        {checking[p.id]}
+                      </p>
+                    )}
                   </td>
                   <td>
                     {p.githubLogin && <a href={`/admin/user?login=${encodeURIComponent(p.githubLogin)}`}>@{p.githubLogin}</a>}
@@ -211,6 +261,16 @@ export function ProblemsAdmin() {
                     )}
                   </td>
                   <td className="problems-act">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={checking[p.id] === "working"}
+                      onClick={() => check(p)}
+                      title="Read the repo again, ask Claude what this is and whether the steps fix it, and draft a reply (nothing is sent)"
+                    >
+                      {checking[p.id] === "working" ? "Checking…" : checks[p.id] ? "Check again" : "Check"}
+                    </button>
+                    <br />
                     {p.repo && (
                       <>
                         <button type="button" className="link" disabled={rebuilt[p.repo] === "working"} onClick={() => rebuild(p.repo)} title="Read the repo from GitHub again and save the new manual">

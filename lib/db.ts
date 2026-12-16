@@ -233,6 +233,15 @@ const SCHEMA = `
     day TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS view_seen_day ON view_seen (day);
+  CREATE TABLE IF NOT EXISTS problem_checks (
+    problem_id INTEGER PRIMARY KEY, -- problems.id: the latest "Check" on /admin/problems (lib/triage.ts)
+    checked_at INTEGER NOT NULL,    -- ms
+    verdict TEXT NOT NULL,          -- lib/triage.ts VERDICTS
+    reason TEXT NOT NULL,           -- for the admin: why
+    subject TEXT NOT NULL,          -- the suggested reply, edited and sent from /admin/email
+    body TEXT NOT NULL,
+    changed INTEGER NOT NULL DEFAULT 0 -- 1 when the rebuild changed that system's steps
+  );
   CREATE TABLE IF NOT EXISTS inspection_snapshots (
     key TEXT NOT NULL,              -- lower-case owner/repo
     scanned_at INTEGER NOT NULL,
@@ -247,7 +256,7 @@ const store = globalThis as typeof globalThis & { gitmanualDb?: Promise<Client |
 
 const DB_TIMEOUT_MS = 15_000;
 // Bump when SCHEMA, the added columns or the indexes below change, so the next start runs the setup once.
-const SCHEMA_VERSION = 14; // 2: purchases, 3: problems, 4: problems.page, 5: problems.mode and name (the contact form), 6: cleanup indexes, no repos_stars, 7: fb_posts_list, 8: email_log, 9: health_marks, 10: repo_gone, 11: repo_summaries, 12: site_settings, 13: sponsors, 14: repo_daily and view_seen (real views)
+const SCHEMA_VERSION = 15; // 2: purchases, 3: problems, 4: problems.page, 5: problems.mode and name (the contact form), 6: cleanup indexes, no repos_stars, 7: fb_posts_list, 8: email_log, 9: health_marks, 10: repo_gone, 11: repo_summaries, 12: site_settings, 13: sponsors, 14: repo_daily and view_seen (real views), 15: problem_checks
 
 function db(): Promise<Client | null> {
   store.gitmanualDb ??= (async () => {
@@ -1708,6 +1717,42 @@ export async function problemsByLogin(login: string, max = 100): Promise<Problem
 
 export async function setProblemStatus(id: number, status: ProblemStatus): Promise<void> {
   await strictly((c) => c.execute({ sql: "UPDATE problems SET status = ? WHERE id = ?", args: [status, id] }));
+}
+
+// The latest "Check" of a report (lib/triage.ts): what Claude made of it, and a reply to edit before sending.
+export type ProblemCheck = { problemId: number; checkedAt: number; verdict: string; reason: string; subject: string; body: string; changed: boolean };
+
+const toCheck = (r: Record<string, unknown>): ProblemCheck => ({
+  problemId: Number(r.problem_id),
+  checkedAt: Number(r.checked_at),
+  verdict: String(r.verdict),
+  reason: String(r.reason),
+  subject: String(r.subject),
+  body: String(r.body),
+  changed: Number(r.changed) === 1,
+});
+
+export async function saveProblemCheck(c0: Omit<ProblemCheck, "checkedAt">): Promise<ProblemCheck> {
+  const check = { ...c0, checkedAt: Date.now() };
+  await strictly((c) =>
+    c.execute({
+      sql: `INSERT INTO problem_checks (problem_id, checked_at, verdict, reason, subject, body, changed) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (problem_id) DO UPDATE SET checked_at = excluded.checked_at, verdict = excluded.verdict, reason = excluded.reason,
+              subject = excluded.subject, body = excluded.body, changed = excluded.changed`,
+      args: [check.problemId, check.checkedAt, check.verdict, check.reason, check.subject, check.body, check.changed ? 1 : 0],
+    }),
+  );
+  return check;
+}
+
+// The checks for these reports, by report id.
+export async function problemChecks(ids: number[]): Promise<Record<number, ProblemCheck>> {
+  const list = ids.filter((n) => Number.isInteger(n)).slice(0, 500);
+  if (!list.length) return {};
+  return strictly(async (c) => {
+    const { rows } = await c.execute({ sql: `SELECT * FROM problem_checks WHERE problem_id IN (${list.map(() => "?").join(",")})`, args: list });
+    return Object.fromEntries(rows.map((r) => [Number(r.problem_id), toCheck(r)]));
+  });
 }
 
 // ---- /admin home and /admin/health ----

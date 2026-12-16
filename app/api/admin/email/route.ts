@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { type EmailRef, getProblem, listEmails, logEmail, purchaseBySession, subscriptionById } from "@/lib/db";
+import { type EmailRef, getProblem, listEmails, problemChecks, logEmail, purchaseBySession, subscriptionById } from "@/lib/db";
 import { brandSender, EMAIL_ENABLED, isEmail, maskEmail, composeEmail, personalSender, sendAdminEmail, type Composed, type EmailContext } from "@/lib/email";
 import { PRO_ENABLED, stripe } from "@/lib/stripe";
 import { isAdmin, viewer } from "@/lib/viewer";
@@ -50,6 +50,7 @@ async function context(ref: EmailRef): Promise<EmailContext | null> {
   if (ref.kind === "problem") {
     const p = await getProblem(Number(ref.id));
     if (!p) return null;
+    const check = (await problemChecks([p.id]))[p.id];
     return {
       ...base,
       title: `Problem #${p.id}${p.repo ? `: ${p.repo}` : ""}`,
@@ -58,6 +59,7 @@ async function context(ref: EmailRef): Promise<EmailContext | null> {
       to: p.email,
       toNote: p.email ? "The address they left with the report." : "They didn't leave an address. Type one if they gave it elsewhere.",
       details: p.message + (p.error ? `\n\n${p.error.slice(0, 1500)}` : ""),
+      suggested: check ? { subject: check.subject, body: check.body, verdict: check.verdict } : null,
     };
   }
   if (ref.kind === "purchase") {

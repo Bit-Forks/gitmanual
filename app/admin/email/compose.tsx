@@ -100,6 +100,13 @@ export function EmailAdmin({ kind, id }: { kind: string; id: string }) {
       const context: EmailContext = c ?? { ref: { kind: "custom", id: "" }, title: "A new email", repo: null, name: null, to: null, toNote: "Type the address.", details: null };
       setCtx(context);
       setTo(context.to ?? "");
+      if (context.suggested) {
+        // The reply drafted by "Check" on /admin/problems: start from it.
+        setTemplate("suggested");
+        setSubject(context.suggested.subject);
+        setBody(context.suggested.body);
+        return;
+      }
       const first = context.ref.kind === "problem" ? (context.to ? "fixed" : "details") : "blank";
       const v: Vars = { ...vars, name: context.name ?? "there", repo: context.repo ?? "", manual: context.repo ? `${window.location.origin}/${context.repo}` : "", details: context.details ?? "", sign: "gitmanual" };
       const t = TEMPLATES.find((x) => x.id === first)!;
@@ -122,10 +129,16 @@ export function EmailAdmin({ kind, id }: { kind: string; id: string }) {
   };
 
   const pick = (tid: string) => {
-    const t = TEMPLATES.find((x) => x.id === tid)!;
     setUndo({ subject, body });
     setTemplate(tid);
     setFormat("markdown");
+    if (tid === "suggested" && ctx?.suggested) {
+      const sign = `— ${vars.sign}`;
+      setSubject(ctx.suggested.subject);
+      setBody(ctx.suggested.body.replace(/— gitmanual\s*$/, sign));
+      return;
+    }
+    const t = TEMPLATES.find((x) => x.id === tid)!;
     setSubject(t.subject(vars));
     setBody(t.body(vars));
   };
@@ -238,6 +251,12 @@ export function EmailAdmin({ kind, id }: { kind: string; id: string }) {
 
         <fieldset className="rp-kinds">
           <legend>Start from</legend>
+          {ctx.suggested && (
+            <label className={template === "suggested" ? "on" : ""}>
+              <input type="radio" name="template" checked={template === "suggested"} onChange={() => pick("suggested")} />
+              Suggested reply
+            </label>
+          )}
           {TEMPLATES.map((t) => (
             <label key={t.id} className={template === t.id ? "on" : ""}>
               <input type="radio" name="template" checked={template === t.id} onChange={() => pick(t.id)} />

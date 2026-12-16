@@ -1,4 +1,4 @@
-import { OS_LIST, type OS } from "./os";
+import { OS_LABEL, OS_LIST, OS_SLUG, type OS } from "./os";
 
 // Problem reports and messages (app/report-problem.tsx, app/api/problems), read on /admin/problems. Three forms:
 // "Something wrong with this manual?" on a manual (repo, system and step filled in), "Report a problem" in the
@@ -29,6 +29,16 @@ export type ProblemKind = (typeof PROBLEM_KINDS)[number]["id"] | (typeof SITE_KI
 export type ProblemMode = "manual" | "site" | "contact";
 const KINDS_FOR: Record<ProblemMode, readonly { id: string }[]> = { manual: PROBLEM_KINDS, site: SITE_KINDS, contact: CONTACT_KINDS };
 export const KIND_LABEL: Record<string, string> = Object.fromEntries([...CONTACT_KINDS, ...SITE_KINDS, ...PROBLEM_KINDS].map((k) => [k.id, k.label]));
+// What "Check" on /admin/problems (lib/triage.ts) made of a report.
+export const VERDICTS = {
+  fixed: "Fixed by the current manual",
+  manual: "Manual still wrong",
+  computer: "Their computer",
+  question: "Question",
+  site: "Site or account",
+  noise: "Nothing to do",
+} as const;
+export type Verdict = keyof typeof VERDICTS;
 export const PROBLEM_LIMITS = { message: 2000, error: 4000, email: 200, stepTitle: 200, page: 300, name: 100 };
 
 export type ProblemInput = {
@@ -82,4 +92,48 @@ export function checkProblem(body: Record<string, unknown>): ProblemInput | stri
     page: page.startsWith("/") ? page : null,
     version: !site && typeof body.version === "number" && Number.isInteger(body.version) && body.version >= 0 && body.version < 10000 ? body.version : 0,
   };
+}
+
+// "Send to fix" on /admin/problems: a GitHub "new issue" page on gitmanual's own repo, filled in from a report whose
+// Check said the manual is still wrong. The admin reads it and submits it on GitHub; the issue is public, so it carries
+// the repo, system, step, Claude's reason and the error with home folders masked, never the person's name, email or
+// message.
+export const maskPaths = (s: string) =>
+  s
+    .replace(/\/(Users|home)\/[^/\s]+/g, "/$1/…")
+    .replace(/([A-Za-z]:\\Users\\)[^\\\n]+/g, "$1…")
+    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "…@…");
+
+export function fixIssueUrl(
+  repoUrl: string,
+  p: { id: number; repo: string; os: string; step: number | null; stepTitle: string | null; error: string | null; version: number },
+  reason: string,
+  site = "https://gitmanual.com",
+): string | null {
+  const m = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/?$/.exec(repoUrl.trim());
+  if (!m || !p.repo) return null;
+  const os = OS_LIST.includes(p.os as OS) ? (p.os as OS) : null;
+  const title = `Manual wrong: ${p.repo}${os ? ` on ${OS_LABEL[os]}` : ""}${p.step ? `, step ${p.step}` : ""}`;
+  const error = p.error ? maskPaths(p.error).trim() : "";
+  const body = [
+    `**Manual:** ${site}/${p.repo}${os ? `/${OS_SLUG[os]}` : ""}`,
+    `**Repo:** https://github.com/${p.repo}`,
+    os ? `**System:** ${OS_LABEL[os]}` : "",
+    p.step ? `**Step:** ${p.step}${p.stepTitle ? ` (${p.stepTitle})` : ""}` : "",
+    `**Read with manual builder version:** ${p.version}`,
+    "",
+    "### What's wrong",
+    reason.trim(),
+    error ? `\n### Error they got\n\n\`\`\`\n${error.length > 1500 ? `${error.slice(0, 1500)}\n…` : error}\n\`\`\`` : "",
+    "",
+    "### To check a fix",
+    "```",
+    `npm run compare:manuals -- --only ${p.repo}`,
+    "```",
+    "",
+    `From report #${p.id} in the admin inbox.`,
+  ]
+    .filter((l, i, a) => l !== "" || a[i - 1] !== "")
+    .join("\n");
+  return `https://github.com/${m[1]}/${m[2]}/issues/new?${new URLSearchParams({ title, body })}`;
 }
