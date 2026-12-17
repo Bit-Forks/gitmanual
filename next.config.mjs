@@ -30,7 +30,14 @@ const SECURITY_HEADERS = [
 const nextConfig = {
   poweredByHeader: false, // no "x-powered-by: Next.js"
   async headers() {
-    return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+    return [
+      { source: "/:path*", headers: SECURITY_HEADERS },
+      // Images, PDFs and scripts made for a manual aren't pages to show in search: they used up Google's visits to the
+      // site (2026-12 Search Console, "crawled, not indexed"). They still work everywhere they're linked or shared.
+      ...["/:owner/:repo/opengraph-image", "/:owner/:repo/opengraph-image/:rest*", "/:owner/:repo/poster", "/:owner/:repo/setup/:file*", "/finds/image/:rest*"].map(
+        (source) => ({ source, headers: [{ key: "X-Robots-Tag", value: "noindex" }] }),
+      ),
+    ];
   },
   // The private design ships as TypeScript source; Next compiles it with the site.
   transpilePackages: PDF_DESIGN ? ["gitmanual-pdf"] : [],

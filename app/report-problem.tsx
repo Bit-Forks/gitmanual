@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { OS_LABEL, type OS } from "@/lib/os";
 import { CONTACT_KINDS, PROBLEM_KINDS, PROBLEM_LIMITS, SITE_KINDS, type ProblemKind } from "@/lib/problems";
+import { useLazyDialog } from "./ui";
 
 // One form, three places, one inbox (app/api/problems → /admin/problems):
 //   manual  "Something wrong with this manual?": the repo, system, step and manual version filled in
@@ -254,13 +255,13 @@ export function ReportProblem({
   className: string;
   children: ReactNode;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const { ref: dialog, ready, open: show } = useLazyDialog();
   const id = useId();
   const [picked, setPicked] = useState<ProblemKind | undefined>(kind);
   const [round, setRound] = useState(0); // a fresh form each time it opens after sending
   const open = (k?: ProblemKind) => {
     setPicked(k ?? kind);
-    dialog.current?.showModal();
+    show();
   };
   useEffect(() => {
     if (mode !== "contact") return;
@@ -277,6 +278,7 @@ export function ReportProblem({
         {children}
       </button>
       <dialog ref={dialog} className="contact rp-dialog" aria-labelledby={`${id}-h`} onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}>
+        {ready && (
         <div className="contact-box">
           <div className="contact-head">
             <div>
@@ -298,6 +300,7 @@ export function ReportProblem({
             }}
           />
         </div>
+        )}
       </dialog>
     </>
   );

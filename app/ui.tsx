@@ -109,6 +109,18 @@ export function Logo({ size = 26 }: { size?: number }) {
   );
 }
 
+// A dialog whose content is rendered the first time it opens, not with the page. The closed dialogs on a manual
+// (contact, report a problem, PDF, Deep Inspection) were the same few hundred words in every manual's HTML, which made
+// 4,000 manuals look alike to search engines (2026-12). After the first open the content stays, as before.
+export function useLazyDialog() {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [opened, setOpened] = useState(0);
+  useEffect(() => {
+    if (opened && ref.current && !ref.current.open) ref.current.showModal();
+  }, [opened]);
+  return { ref, ready: opened > 0, open: () => setOpened((n) => n + 1) };
+}
+
 export function CopyButton({ text, className = "copy", label = "Copy", onCopied }: { text: string; className?: string; label?: string; onCopied?: () => void }) {
   const [done, setDone] = useState(false);
   return (

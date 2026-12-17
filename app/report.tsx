@@ -34,7 +34,7 @@ import { StarAsk, askForStar } from "./star-ask";
 import type { Inspection } from "@/lib/inspection/types";
 import { BUCKETS, bucketOf, fixFirst, triage, verdict, type Teaser } from "@/lib/inspection/labels";
 import { Chat } from "./chat";
-import { CodeBlock, CopyButton, RepoForm, Wrenches, detectArch, detectOS, isPhone } from "./ui";
+import { CodeBlock, CopyButton, RepoForm, Wrenches, detectArch, detectOS, isPhone, useLazyDialog } from "./ui";
 
 type Result = {
   meta: {
@@ -757,7 +757,7 @@ function Report({
                         Download {setup.filename}
                       </button>
                     ) : (
-                      <a className="btn btn-sm" href={`${setupFile}?download=1`} download onClick={askForStar}>
+                      <a className="btn btn-sm" href={`${setupFile}?download=1`} download rel="nofollow" onClick={askForStar}>
                         Download {setup.filename}
                       </a>
                     )}
@@ -771,7 +771,7 @@ function Report({
                   {!priv && (
                     <>
                       {" "}
-                      <a href={setupFile} target="_blank" rel="noreferrer">
+                      <a href={setupFile} target="_blank" rel="noreferrer nofollow">
                         Read it first
                       </a>
                       .
@@ -922,7 +922,7 @@ function Report({
               <h3>Share this manual</h3>
               <div className="share-btns">
                 <CopyButton text={typeof window === "undefined" ? `/${meta.fullName}` : `${window.location.origin}/${meta.fullName}`} className="btn btn-sm" label="Copy the link" />
-                <a className="btn btn-sm" href={`/${meta.fullName}/poster?download=1`} download>
+                <a className="btn btn-sm" href={`/${meta.fullName}/poster?download=1`} download rel="nofollow">
                   Download a 1080×1080 poster
                 </a>
               </div>
@@ -1332,7 +1332,7 @@ const PDF_INSIDE: { icon: string; title: string }[] = [
 const PDF_FOR = ["Offline setup", "Onboarding", "Client handover", "Workshops"];
 
 function DownloadManual({ repo, os }: { repo: string; os: OS }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const { ref: dialog, ready, open: show } = useLazyDialog();
   const [system, setSystem] = useState<OS>(os);
   const [remember, setRemember] = useState(false);
   const [saved, setSaved] = useState<OS | null>(null);
@@ -1342,7 +1342,7 @@ function DownloadManual({ repo, os }: { repo: string; os: OS }) {
   const [pending, setPending] = useState(false); // back from paying, not confirmed yet (?bought=pending)
 
   const open = () => {
-    if (dialog.current && !dialog.current.open) dialog.current.showModal();
+    show();
     if (!pro)
       fetch(`/api/pro?repo=${encodeURIComponent(repo)}`, { cache: "no-store" })
         .then((r) => r.json())
@@ -1408,6 +1408,7 @@ function DownloadManual({ repo, os }: { repo: string; os: OS }) {
         onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}
         onClose={() => window.location.hash === "#pdf" && history.replaceState(null, "", window.location.pathname + window.location.search)}
       >
+        {ready && (
         <div className="contact-box">
           <div className="contact-head">
             <div>
@@ -1551,6 +1552,7 @@ function DownloadManual({ repo, os }: { repo: string; os: OS }) {
             </p>
           </div>
         </div>
+        )}
       </dialog>
     </>
   );

@@ -7,7 +7,7 @@ import { PRO_ENABLED } from "@/lib/stripe";
 import { cache } from "react";
 import { alternativesFor, getVotes, repoKey, type Alternative } from "@/lib/db";
 import { answered, asked, beforeYouStart } from "@/lib/facts";
-import { facetsOf, hasDownload, topicsOf } from "@/lib/facets";
+import { facetsOf, hasDownload, isBait, ownOsPage, topicsOf } from "@/lib/facets";
 import { GitHubError } from "@/lib/github";
 import { fitCheck, setupTime } from "@/lib/fit";
 import { OS_LABEL, OS_LIST, OS_SLUG, osFromSlug, type OS } from "@/lib/os";
@@ -107,11 +107,20 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if ("error" in r) return { title: `${owner}/${repo}`, robots: { index: false } };
   const { meta } = r.data;
   const name = meta.fullName.split("/")[1];
-  const title = osPage ? `How to install ${name} on ${OS_LABEL[osPage]} (${meta.fullName})` : `How to set up ${name} (${meta.fullName})`;
+  // "GitHub" in the title: most searches that find manuals are "<repo> github" or the repo's name (Search Console,
+  // 2026-12), and a title that says where the project lives matches them.
+  const title = osPage
+    ? `How to install ${name} on ${OS_LABEL[osPage]} (${meta.fullName} on GitHub)`
+    : `How to install ${name} from GitHub (${meta.fullName})`;
   const description = osPage ? osSummary(r.data, osPage) : summary(r.data);
-  // ?os=windows on the main manual is the same content as /owner/repo/windows, so that page is its canonical.
+  // One page per piece of content in search. A system page that says what the manual says (always /macos: the
+  // manual opens on macOS) points at the manual; one with its own commands, notes or download is its own page.
+  // ?os=windows on the main manual is that system's page.
   const qOsValid = OS_LIST.includes(qOs as OS) ? (qOs as OS) : null;
-  const canonical = `/${meta.fullName}${osPage || qOsValid ? `/${OS_SLUG[(osPage ?? qOsValid)!]}` : ""}`;
+  const shownOs = osPage ?? qOsValid;
+  const canonical = `/${meta.fullName}${shownOs && ownOsPage(r.data, shownOs) ? `/${OS_SLUG[shownOs]}` : ""}`;
+  // Bait-looking repos (lib/facets.ts isBait) stay up for whoever has the link, out of search.
+  const bait = isBait(meta.fullName, meta.description);
   return {
     title,
     description,
@@ -120,7 +129,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     openGraph: { title, description, type: "article", url: canonical, images: [{ url: `/${meta.fullName}/opengraph-image`, width: 1200, height: 630, alt: `Setup manual for ${meta.fullName}` }] },
     twitter: { card: "summary_large_image", title, description, images: [`/${meta.fullName}/opengraph-image`] },
     // Branch views (?ref=) are variants of the main page. Gone from GitHub: kept for whoever has the link, not for search.
-    robots: r.data.gone ? { index: false, follow: false } : ref ? { index: false, follow: true } : undefined,
+    robots: r.data.gone ? { index: false, follow: false } : ref || bait ? { index: false, follow: true } : undefined,
   };
 }
 

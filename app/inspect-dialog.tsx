@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Teaser } from "@/lib/inspection/labels";
 import { REPO_PRICE, UnlockChoice } from "./buy-repo";
 import { GitHubMark } from "./github-mark";
+import { useLazyDialog } from "./ui";
 
 // What Deep Inspection checks, short: shared by this dialog and the locked inspection page (app/inspection.tsx).
 export const INSPECTION_CHECKS = [
@@ -54,12 +55,9 @@ export function InspectDialog({
   className: string;
   autoOpen?: boolean; // opens by itself on #inspect (back from signing in); only one dialog on a page should
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const { ref: dialog, ready, open } = useLazyDialog();
   const [back, setBack] = useState(`/${repo}#inspect`);
   const name = repo.split("/")[1];
-  const open = () => {
-    if (dialog.current && !dialog.current.open) dialog.current.showModal();
-  };
   useEffect(() => {
     setBack(`${window.location.pathname}#inspect`);
     if (autoOpen && window.location.hash === "#inspect") open();
@@ -79,6 +77,7 @@ export function InspectDialog({
         onClick={(e) => e.target === e.currentTarget && dialog.current?.close()}
         onClose={() => window.location.hash === "#inspect" && history.replaceState(null, "", window.location.pathname + window.location.search)}
       >
+        {ready && (
         <div className="contact-box">
           <div className="contact-head">
             <div>
@@ -134,6 +133,7 @@ export function InspectDialog({
             )}
           </div>
         </div>
+        )}
       </dialog>
     </>
   );

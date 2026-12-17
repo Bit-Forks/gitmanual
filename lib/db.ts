@@ -1036,13 +1036,24 @@ async function shelfTotals(c: Client, weekAgo: number): Promise<ShelfTotals> {
 }
 
 // Every repo page for the sitemap, most looked-up first (search engines read the top of big sitemaps first).
-export function sitemapRepos(limit = 45000): Promise<{ fullName: string; analyzedAt: number }[]> {
+// Every column here is in repos_shelf, so the sitemap reads that index, not the ~70 KB manuals.
+export type SitemapRepo = { fullName: string; analyzedAt: number; stars: number; views: number; votes: number; rising: boolean; facets: string };
+export function sitemapRepos(limit = 45000): Promise<SitemapRepo[]> {
   return safely([], async (c) => {
     const { rows } = await c.execute({
-      sql: "SELECT full_name, analyzed_at FROM repos WHERE key NOT LIKE '%@%' AND key NOT IN (SELECT key FROM repo_gone) ORDER BY views DESC, stars DESC LIMIT ?",
+      sql: `SELECT full_name, analyzed_at, stars, views, worked + stuck AS votes, rising_at, facets FROM repos
+        WHERE key NOT LIKE '%@%' AND key NOT IN (SELECT key FROM repo_gone) ORDER BY views DESC, stars DESC LIMIT ?`,
       args: [limit],
     });
-    return rows.map((r) => ({ fullName: String(r.full_name), analyzedAt: Number(r.analyzed_at) }));
+    return rows.map((r) => ({
+      fullName: String(r.full_name),
+      analyzedAt: Number(r.analyzed_at),
+      stars: Number(r.stars),
+      views: Number(r.views),
+      votes: Number(r.votes),
+      rising: r.rising_at != null,
+      facets: String(r.facets ?? ""),
+    }));
   });
 }
 

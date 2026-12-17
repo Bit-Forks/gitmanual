@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
-import { sitemapRepos } from "@/lib/db";
-import { OS_LIST, OS_SLUG } from "@/lib/os";
+import { ensureFacets, sitemapRepos, type SitemapRepo } from "@/lib/db";
+import { FACETS_VERSION } from "@/lib/facets";
+import { OS_SLUG, type OS } from "@/lib/os";
 import { sortedPicks } from "@/lib/picks";
 import { isPublished, loadLists } from "./lists/data";
 
@@ -9,9 +10,26 @@ const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 // Rebuilt at most once an hour, so new repos on the shelf get discovered.
 export const revalidate = 3600;
 
+// What goes in for search engines (2026-12-17, Search Console: 481 of ~16,000 URLs indexed, 8,745 "discovered, not
+// indexed", most of them per-system pages ~88% the same as their manual). A sitemap tells Google what we think is
+// worth its time, so it lists the manuals people want and only the system pages that add something:
+// - a manual, when people look for it: enough stars, visits, "got it running" votes, or trending now;
+// - its Windows and Linux pages, only when they differ from the manual (facets " page:windows ", lib/facets.ts);
+//   /macos never: the manual opens on macOS, so it's the same page (its canonical points at the manual);
+// - never bait-looking repos (" bait "), which are also noindex on the page.
+// Manuals left out are still pages, linked from the shelf and lists, and come in once people visit them.
+const MIN_STARS = 100;
+const MIN_VIEWS = 3;
+const wanted = (r: SitemapRepo) => r.stars >= MIN_STARS || r.views >= MIN_VIEWS || r.votes > 0 || r.rising;
+const PAGE_OS: OS[] = ["windows", "linux"];
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  // Each repo is 4 URLs (the manual and one per system); a sitemap holds at most 50,000.
-  const repos = await sitemapRepos(12000);
+  // Rows saved before the page/bait facts existed are filled in a hundred at a time (each read is a whole manual),
+  // so the sitemap stays quick; the lists and shelf fill them too (see ensureFacets).
+  await ensureFacets(100);
+  const repos = (await sitemapRepos(12000)).filter((r) => !r.facets.includes(" bait ") && wanted(r));
+  // A row not filled in yet keeps its Windows and Linux pages, as before, until its facts are there.
+  const current = (r: SitemapRepo) => r.facets.startsWith(` ${FACETS_VERSION} `);
   const lists = (await loadLists()).filter(isPublished);
   return [
     { url: SITE, changeFrequency: "daily", priority: 1 },
@@ -27,7 +45,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...((await sortedPicks()).length ? [{ url: `${SITE}/finds`, changeFrequency: "weekly" as const, priority: 0.8 }] : []),
     ...repos.flatMap((r) => [
       { url: `${SITE}/${r.fullName}`, lastModified: new Date(r.analyzedAt), changeFrequency: "weekly" as const, priority: 0.7 },
-      ...OS_LIST.map((os) => ({
+      ...PAGE_OS.filter((os) => !current(r) || r.facets.includes(` page:${os} `)).map((os) => ({
         url: `${SITE}/${r.fullName}/${OS_SLUG[os]}`,
         lastModified: new Date(r.analyzedAt),
         changeFrequency: "weekly" as const,

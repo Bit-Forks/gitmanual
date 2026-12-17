@@ -5,10 +5,16 @@ const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 // What crawlers skip: the API and admin, setup script downloads, and the shelf's filtered and sorted variants
 // (every topic, language, level and sort mix is its own URL, a crawl trap: 2026-12-09 ClaudeBot loaded /shelf 13K
 // times in 3 hours). /shelf and its numbered pages stay open, and so does every manual and list.
+// Also files that aren't pages: posters and setup scripts (2026-12 Search Console: ~600 of a 1,000-URL sample of
+// "crawled, not indexed" were posters, share images and scripts), and the ?mode= views of a manual, which point
+// at the manual as their canonical anyway. Share images stay crawlable (Twitter's card bot reads robots.txt); they
+// send X-Robots-Tag: noindex instead (next.config.mjs).
 const DISALLOW = [
   "/api/",
   "/admin/",
   "/*/*/setup/",
+  "/*/*/poster",
+  "/*?*mode=",
   ...["q", "topic", "lang", "level", "min", "sort", "rising"].map((p) => `/shelf?*${p}=`),
 ];
 
