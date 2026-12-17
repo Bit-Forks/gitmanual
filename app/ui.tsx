@@ -109,7 +109,7 @@ export function Logo({ size = 26 }: { size?: number }) {
   );
 }
 
-export function CopyButton({ text, className = "copy", label = "Copy" }: { text: string; className?: string; label?: string }) {
+export function CopyButton({ text, className = "copy", label = "Copy", onCopied }: { text: string; className?: string; label?: string; onCopied?: () => void }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -118,6 +118,7 @@ export function CopyButton({ text, className = "copy", label = "Copy" }: { text:
       onClick={async () => {
         await navigator.clipboard.writeText(text);
         setDone(true);
+        onCopied?.();
         setTimeout(() => setDone(false), 1500);
       }}
     >

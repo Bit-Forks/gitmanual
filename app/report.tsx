@@ -30,7 +30,7 @@ import { InspectDialog } from "./inspect-dialog";
 import { ReportProblem } from "./report-problem";
 import { SevIcon } from "./sev-icon";
 import { GitHubMark } from "./github-mark";
-import { StarAsk } from "./star-ask";
+import { StarAsk, askForStar } from "./star-ask";
 import type { Inspection } from "@/lib/inspection/types";
 import { BUCKETS, bucketOf, fixFirst, triage, verdict, type Teaser } from "@/lib/inspection/labels";
 import { Chat } from "./chat";
@@ -748,13 +748,16 @@ function Report({
                 </h2>
                 {setup.steps.length > 1 && (
                   <div className="setup-btns">
-                    <CopyButton text={setup.text} className="btn btn-sm" label="Copy as one script" />
+                    <CopyButton text={setup.text} className="btn btn-sm" label="Copy as one script" onCopied={askForStar} />
                     {priv ? (
-                      <button className="btn btn-sm" onClick={() => saveText(setup.filename, os === "windows" ? `\uFEFF${setup.text}` : setup.text)}>
+                      <button className="btn btn-sm" onClick={() => {
+                          saveText(setup.filename, os === "windows" ? `\uFEFF${setup.text}` : setup.text);
+                          askForStar();
+                        }}>
                         Download {setup.filename}
                       </button>
                     ) : (
-                      <a className="btn btn-sm" href={`${setupFile}?download=1`} download>
+                      <a className="btn btn-sm" href={`${setupFile}?download=1`} download onClick={askForStar}>
                         Download {setup.filename}
                       </a>
                     )}
