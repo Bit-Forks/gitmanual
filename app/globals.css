@@ -417,6 +417,14 @@ a.chip:hover { border-color: var(--ink); color: var(--ink); text-decoration: und
 .panel > summary h3::after { content: " +"; color: var(--wrench-2); }
 details[open].panel > summary h3::after { content: " −"; }
 .steps + .panel, .steps ~ details.panel { margin-top: 22px; }
+.os-help { margin-top: 22px; }
+.os-help h2 { font: 700 var(--fs-h3) var(--display); letter-spacing: -0.015em; }
+.os-help h3 { margin-top: 16px; font-size: var(--fs-small); }
+.os-help > .note { margin-top: 4px; }
+.os-problem { border-top: 1px solid var(--line); padding: 10px 0; }
+.os-problem:last-child { padding-bottom: 0; }
+.os-problem summary { cursor: pointer; font: var(--ui); font-weight: 600; }
+.os-problem p { margin-top: 6px; font-size: var(--fs-small); }
 .panel.ai { margin-top: 28px; border: 1.5px dashed var(--line-strong); background: transparent; }
 .panel.ai .guide-allowance { margin: 2px 0 0; font-size: var(--fs-meta); }
 /* Chat drawer (app/chat.tsx): a floating button opens it; beside the page on wide screens, a sheet on phones. */

@@ -15,6 +15,7 @@ import { beforeYouStart, type Fact } from "@/lib/facts";
 import type { Pick } from "@/lib/picks";
 import { fitCheck, freshness, setupTime } from "@/lib/fit";
 import { compactCount } from "@/lib/format";
+import { osGuide, osGuideTitle, type OsGuide } from "@/lib/os-guide";
 import { hasDownload } from "@/lib/facets";
 // import { setupFlow } from "@/lib/flow"; — for the route diagram, see `flow` in Report
 import { addonLinks, installChoices, venvFolder, withVenv, type Arch, type Asset, type InstallKind, type InstallOptions } from "@/lib/install";
@@ -825,6 +826,8 @@ function Report({
             </>
           )}
 
+          {!priv && <OsHelp guide={osGuide(result, os)} title={osGuideTitle(meta.fullName, os)} />}
+
           {!priv && <DidItWork repo={meta.fullName} os={os} votes={result.votes} onVotes={onVotes} steps={steps.map((s) => s.title)} version={result.version ?? 0} />}
 
           {chat && !priv && <Chat repo={meta.fullName} os={os} />}
@@ -1016,6 +1019,41 @@ function Report({
         </aside>
       </div>
     </div>
+  );
+}
+
+// "<app> on Windows": what's different from the macOS manual and the problems people hit there (lib/os-guide.ts).
+// The problems are closed until opened, so the page stays short; they're in the page either way.
+function OsHelp({ guide, title }: { guide: OsGuide | null; title: string }) {
+  if (!guide) return null;
+  return (
+    <section className="panel os-help" aria-labelledby="os-help-h">
+      <h2 id="os-help-h">{title}</h2>
+      <p className="note">
+        <ReactMarkdown components={inline}>{guide.shell}</ReactMarkdown>
+      </p>
+      {guide.differs.length > 0 && (
+        <>
+          <h3>Installed differently than on macOS</h3>
+          <CodeBlock text={guide.differs.join("\n")} />
+        </>
+      )}
+      {guide.problems.length > 0 && (
+        <>
+          <h3>If something goes wrong</h3>
+          {guide.problems.map((p) => (
+            <details className="os-problem" key={p.title}>
+              <summary>
+                <ReactMarkdown components={inline}>{p.title}</ReactMarkdown>
+              </summary>
+              <p>
+                <ReactMarkdown components={inline}>{p.fix}</ReactMarkdown>
+              </p>
+            </details>
+          ))}
+        </>
+      )}
+    </section>
   );
 }
 
