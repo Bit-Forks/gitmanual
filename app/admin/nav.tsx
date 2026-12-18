@@ -10,7 +10,7 @@ const PAGES = [
   { id: "views", href: "/admin/views", label: "Views" },
   { id: "chat", href: "/admin/chat", label: "Chat" },
   { id: "keys", href: "/admin/keys", label: "API keys" },
-  { id: "sponsors", href: "/admin/sponsors", label: "Sponsors" },
+  { id: "sponsors", href: "/admin/sponsors", label: "Ads" },
   { id: "advertise", href: "/admin/advertise", label: "Advertise" },
   { id: "health", href: "/admin/health", label: "Health" },
 ] as const;

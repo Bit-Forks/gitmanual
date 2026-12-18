@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import type { AdNetworks } from "@/lib/ad-networks";
 import type { Sponsor } from "@/lib/db";
-import { SPONSOR_IMAGE_TYPES, SPONSOR_LIMITS, today } from "@/lib/sponsor";
+import { SHARE_DEFAULT, SHARE_MAX, SHARE_MIN, SPONSOR_IMAGE_TYPES, SPONSOR_LIMITS, today } from "@/lib/sponsor";
 
-type Draft = { id: number | null; name: string; text: string; url: string; package: "shared" | "exclusive"; startsOn: string; endsOn: string; image?: string | null };
+type Draft = { id: number | null; name: string; text: string; url: string; package: "shared" | "exclusive"; share: number; startsOn: string; endsOn: string; image?: string | null };
+type SetUp = { carbon: boolean; ethical: boolean };
 
 const plusDays = (day: string, n: number) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
-const blank = (): Draft => ({ id: null, name: "", text: "", url: "https://", package: "shared", startsOn: today(), endsOn: plusDays(today(), 29), image: undefined });
+const blank = (): Draft => ({ id: null, name: "", text: "", url: "https://", package: "shared", share: SHARE_DEFAULT, startsOn: today(), endsOn: plusDays(today(), 29), image: undefined });
 const status = (s: Sponsor, day = today()) => (s.endsOn < day ? "Ended" : s.startsOn > day ? "Booked" : "Running");
 const fmt = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -19,6 +20,7 @@ export function SponsorsAdmin() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [sure, setSure] = useState<number | null>(null); // the booking whose Delete was pressed once
+  const [nets, setNets] = useState<{ networks: AdNetworks; setUp: SetUp } | null>(null);
 
   const load = () =>
     fetch("/api/admin/sponsors", { cache: "no-store" }).then(async (r) => {
@@ -29,6 +31,10 @@ export function SponsorsAdmin() {
     });
   useEffect(() => {
     load();
+    fetch("/api/admin/ad-networks", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => j && setNets(j))
+      .catch(() => {});
   }, []);
 
   if (error === "denied")
@@ -75,13 +81,14 @@ export function SponsorsAdmin() {
 
   return (
     <>
-      <NetworksCard />
+      <RightNow running={list.find((s) => status(s) === "Running") ?? null} nets={nets} />
 
       <h2>Sponsors</h2>
       <p>
         While a booking runs, its ad shows in the ad slot on manual pages, the shelf, lists and developer pages. <b>Exclusive</b> replaces the ad networks;{" "}
-        <b>Shared</b> takes turns with them (about half the page views each). Dates are whole days in UTC; one booking runs at a time, and the
-        ad networks come back by themselves when it ends. Clicks are counted without cookies; bots aren&apos;t counted.
+        <b>Shared</b> gets its share of page views (50% unless you change it) and the networks get the rest. Dates are whole days in UTC; one
+        booking runs at a time, and the ad networks come back by themselves when it ends. A view counts once half the ad has been on screen
+        for a second. Views and clicks are counted without cookies; bots aren&apos;t counted.
       </p>
 
       {!draft && (
@@ -107,6 +114,16 @@ export function SponsorsAdmin() {
                 <option value="exclusive">Exclusive: the only ad</option>
               </select>
             </label>
+            {draft.package === "shared" && (
+              <label className="rp-field">
+                <span>
+                  Share of page views <small>the ad networks get the rest</small>
+                </span>
+                <span className="sp-share">
+                  <input type="number" min={SHARE_MIN} max={SHARE_MAX} step={5} required value={draft.share} onChange={(e) => setDraft({ ...draft, share: Number(e.target.value) })} />%
+                </span>
+              </label>
+            )}
             <label className="rp-field sp-wide">
               <span>
                 One line <small>{draft.text.length}/{SPONSOR_LIMITS.text}</small>
@@ -149,7 +166,7 @@ export function SponsorsAdmin() {
         </form>
       )}
 
-      <h2>Bookings</h2>
+      <h3>Bookings</h3>
       {list.length === 0 ? (
         <p>None yet: the ad slot shows the ad networks above.</p>
       ) : (
@@ -161,7 +178,11 @@ export function SponsorsAdmin() {
                 <th scope="col">Package</th>
                 <th scope="col">Dates (UTC)</th>
                 <th scope="col">State</th>
+                <th scope="col">Views</th>
                 <th scope="col">Clicks</th>
+                <th scope="col">
+                  <abbr title="Clicks per 100 views">CTR</abbr>
+                </th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -174,16 +195,18 @@ export function SponsorsAdmin() {
                     {s.name}
                     <small className="sp-line">{s.text}</small>
                   </th>
-                  <td>{s.package === "exclusive" ? "Exclusive" : "Shared"}</td>
+                  <td>{s.package === "exclusive" ? "Exclusive" : `Shared · ${s.share}%`}</td>
                   <td>
                     {fmt(s.startsOn)} to {fmt(s.endsOn)}
                   </td>
                   <td>
                     <span className={`sp-state sp-${status(s).toLowerCase()}`}>{status(s)}</span>
                   </td>
+                  <td className="num">{s.views.toLocaleString()}</td>
                   <td className="num">{s.clicks.toLocaleString()}</td>
+                  <td className="num">{s.views ? `${((100 * s.clicks) / s.views).toFixed(2)}%` : "–"}</td>
                   <td className="sp-row-actions">
-                    <button type="button" className="link" onClick={() => setDraft({ id: s.id, name: s.name, text: s.text, url: s.url, package: s.package, startsOn: s.startsOn, endsOn: s.endsOn, image: undefined })}>
+                    <button type="button" className="link" onClick={() => setDraft({ id: s.id, name: s.name, text: s.text, url: s.url, package: s.package, share: s.package === "exclusive" ? SHARE_DEFAULT : s.share, startsOn: s.startsOn, endsOn: s.endsOn, image: undefined })}>
                       Change
                     </button>
                     <button type="button" className="link" onClick={() => remove(s.id)} onBlur={() => setSure(null)}>
@@ -196,32 +219,53 @@ export function SponsorsAdmin() {
           </table>
         </div>
       )}
+
+      {nets && <NetworksCard initial={nets} onSaved={(networks) => setNets({ ...nets, networks })} />}
     </>
+  );
+}
+
+// Who gets today's page views in the ad slot: the running sponsor first (all of them for Exclusive, its share for
+// Shared), then the ad networks by the slider in "Ad networks". The same order app/carbon.tsx follows.
+function RightNow({ running, nets }: { running: Sponsor | null; nets: { networks: AdNetworks; setUp: SetUp } | null }) {
+  if (!nets) return null;
+  const { networks: n, setUp } = nets;
+  const sp = running ? (running.package === "exclusive" ? 100 : running.share) : 0;
+  const rest = 100 - sp;
+  const carbon = n.carbon && setUp.carbon;
+  const ethical = n.ethical && setUp.ethical;
+  const parts = [
+    running && { key: "sp", label: running.name, pct: sp },
+    ethical && { key: "ea", label: carbon ? "EthicalAds first" : "EthicalAds", pct: carbon ? (rest * n.share) / 100 : rest },
+    carbon && { key: "ca", label: ethical ? "Carbon first" : "Carbon", pct: ethical ? (rest * (100 - n.share)) / 100 : rest },
+    !carbon && !ethical && { key: "none", label: "Support gitmanual card", pct: rest },
+  ].filter((p): p is { key: string; label: string; pct: number } => Boolean(p) && (p as { pct: number }).pct > 0);
+  return (
+    <section className="an-now" aria-labelledby="an-now-h">
+      <h2 id="an-now-h">Right now</h2>
+      <div className="an-bar" role="img" aria-label={parts.map((p) => `${p.label} ${Math.round(p.pct)}%`).join(", ")}>
+        {parts.map((p) => (
+          <span key={p.key} className={`an-seg an-${p.key}`} style={{ flexGrow: p.pct }}>
+            <b>{p.label}</b> {Math.round(p.pct)}%
+          </span>
+        ))}
+      </div>
+      <p className="an-help">
+        Share of page views in the ad slot today. {carbon && ethical ? "When the network asked first has no ad, the other fills in. " : ""}
+        With no ad, the slot asks readers to support gitmanual. Pro readers see no ads.
+      </p>
+    </section>
   );
 }
 
 // Which ad networks fill the slot when no sponsor does (lib/ad-networks.ts). Saved here, seen on the site within
 // about 5 minutes (the slot's answer from /api/sponsor is cached that long). A network whose id isn't set in Vercel
 // can be switched on, but says it won't show until it is.
-function NetworksCard() {
-  const [saved, setSaved] = useState<AdNetworks | null>(null);
-  const [draft, setDraft] = useState<AdNetworks | null>(null);
-  const [setUp, setSetUp] = useState<{ carbon: boolean; ethical: boolean } | null>(null);
+function NetworksCard({ initial, onSaved }: { initial: { networks: AdNetworks; setUp: SetUp }; onSaved: (n: AdNetworks) => void }) {
+  const [saved, setSaved] = useState<AdNetworks>(initial.networks);
+  const [draft, setDraft] = useState<AdNetworks>(initial.networks);
+  const setUp = initial.setUp;
   const [state, setState] = useState<"idle" | "saving" | "saved" | string>("idle");
-
-  useEffect(() => {
-    fetch("/api/admin/ad-networks", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j: { networks: AdNetworks; setUp: { carbon: boolean; ethical: boolean } } | null) => {
-        if (!j) return setState("Couldn't load the ad networks.");
-        setSaved(j.networks);
-        setDraft(j.networks);
-        setSetUp(j.setUp);
-      })
-      .catch(() => setState("Couldn't load the ad networks."));
-  }, []);
-
-  if (!draft || !saved || !setUp) return state !== "idle" ? <p role="alert">{state}</p> : null;
 
   const changed = JSON.stringify(draft) !== JSON.stringify(saved);
   const both = draft.carbon && draft.ethical;
@@ -232,6 +276,7 @@ function NetworksCard() {
     if (!r.ok) return setState(j.error ?? "Couldn't save.");
     setSaved(j.networks);
     setDraft(j.networks);
+    onSaved(j.networks);
     setState("saved");
   }
   const toggle = (k: "carbon" | "ethical", label: string, site: string) => (
@@ -248,8 +293,8 @@ function NetworksCard() {
     <section className="sp-form an-card" aria-labelledby="an-h">
       <h2 id="an-h">Ad networks</h2>
       <p className="an-help">
-        Fill the ad slot when no sponsor does. Only one ad is ever on a page: with both on, one is asked first and the other fills in when it has no
-        ad. With neither, the slot asks readers to support gitmanual. Pro readers see no ads either way.
+        Fill the page views no sponsor gets. Only one ad is ever on a page: with both on, one is asked first and the other fills in when it has no
+        ad. Their views and earnings are in their own dashboards.
       </p>
       <div className="an-nets">
         {toggle("carbon", "Carbon", "carbonads.net")}

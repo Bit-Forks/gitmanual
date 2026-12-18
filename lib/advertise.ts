@@ -29,5 +29,9 @@ export const AD_DEFAULTS: AdStats = {
 // US dollars for 30 days, paid once before launch.
 export const AD_PRICES = { shared: 599, exclusive: 2499 };
 
+// Where advertisers can write directly, shown as a button on /advertise next to the booking form.
+export const ADS_EMAIL = "zain@gitmanual.com";
+export const ADS_MAILTO = `mailto:${ADS_EMAIL}?subject=${encodeURIComponent("Advertising on gitmanual")}`;
+
 // The Facebook page, when FINDS_URL isn't set.
 export const SOCIAL_URL = process.env.FINDS_URL || "https://facebook.com/zainfinds";

@@ -211,12 +211,14 @@ const SCHEMA = `
     name TEXT NOT NULL,
     text TEXT NOT NULL,             -- the one line shown under the image
     url TEXT NOT NULL,              -- where a click goes (https), with the advertiser's own UTM tags
-    package TEXT NOT NULL,          -- shared (takes turns with Carbon) | exclusive (the only ad)
+    package TEXT NOT NULL,          -- shared (takes turns with the ad networks) | exclusive (the only ad)
     starts_on TEXT NOT NULL,        -- YYYY-MM-DD, UTC, first day shown
     ends_on TEXT NOT NULL,          -- YYYY-MM-DD, UTC, last day shown
     image TEXT,                     -- base64 of the uploaded picture (PNG, JPEG or WebP), served from /api/sponsor/image
     image_type TEXT,
     clicks INTEGER NOT NULL DEFAULT 0,
+    views INTEGER NOT NULL DEFAULT 0,  -- seen on screen (app/api/sponsor/view), bots not counted
+    share INTEGER NOT NULL DEFAULT 50, -- shared: % of page views it gets (exclusive: all)
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
@@ -256,7 +258,7 @@ const store = globalThis as typeof globalThis & { gitmanualDb?: Promise<Client |
 
 const DB_TIMEOUT_MS = 15_000;
 // Bump when SCHEMA, the added columns or the indexes below change, so the next start runs the setup once.
-const SCHEMA_VERSION = 15; // 2: purchases, 3: problems, 4: problems.page, 5: problems.mode and name (the contact form), 6: cleanup indexes, no repos_stars, 7: fb_posts_list, 8: email_log, 9: health_marks, 10: repo_gone, 11: repo_summaries, 12: site_settings, 13: sponsors, 14: repo_daily and view_seen (real views), 15: problem_checks
+const SCHEMA_VERSION = 16; // 2: purchases, 3: problems, 4: problems.page, 5: problems.mode and name (the contact form), 6: cleanup indexes, no repos_stars, 7: fb_posts_list, 8: email_log, 9: health_marks, 10: repo_gone, 11: repo_summaries, 12: site_settings, 13: sponsors, 14: repo_daily and view_seen (real views), 15: problem_checks, 16: sponsors.views and share
 
 function db(): Promise<Client | null> {
   store.gitmanualDb ??= (async () => {
@@ -297,6 +299,8 @@ function db(): Promise<Client | null> {
         "ALTER TABLE problems ADD COLUMN page TEXT", // the page a report was sent from
         "ALTER TABLE problems ADD COLUMN mode TEXT NOT NULL DEFAULT 'manual'", // manual | site | contact (lib/problems.ts)
         "ALTER TABLE problems ADD COLUMN name TEXT", // contact: the name they gave
+        "ALTER TABLE sponsors ADD COLUMN views INTEGER NOT NULL DEFAULT 0", // sponsor ad seen on screen
+        "ALTER TABLE sponsors ADD COLUMN share INTEGER NOT NULL DEFAULT 50", // shared booking: % of page views
       ])
         await client.execute(sql).catch(() => {});
       // "Got it running" counts kept on the repo, so lists and the shelf don't join and group the votes table.
@@ -1962,10 +1966,12 @@ export type Sponsor = {
   endsOn: string;
   hasImage: boolean;
   clicks: number;
+  views: number;
+  share: number; // % of page views; 100 for exclusive
   updatedAt: number;
 };
 
-const SPONSOR_COLS = "id, name, text, url, package, starts_on, ends_on, image IS NOT NULL AS has_image, clicks, updated_at";
+const SPONSOR_COLS = "id, name, text, url, package, starts_on, ends_on, image IS NOT NULL AS has_image, clicks, views, share, updated_at";
 const toSponsor = (r: Record<string, unknown>): Sponsor => ({
   id: Number(r.id),
   name: String(r.name),
@@ -1976,6 +1982,8 @@ const toSponsor = (r: Record<string, unknown>): Sponsor => ({
   endsOn: String(r.ends_on),
   hasImage: Boolean(Number(r.has_image)),
   clicks: Number(r.clicks),
+  views: Number(r.views ?? 0),
+  share: r.package === "exclusive" ? 100 : Number(r.share ?? 50),
   updatedAt: Number(r.updated_at),
 });
 
@@ -2004,25 +2012,25 @@ export async function sponsorOverlap(startsOn: string, endsOn: string, exceptId:
   });
 }
 
-export type SponsorInput = { name: string; text: string; url: string; package: "shared" | "exclusive"; startsOn: string; endsOn: string; image?: { data: string; type: string } | null };
+export type SponsorInput = { name: string; text: string; url: string; package: "shared" | "exclusive"; share: number; startsOn: string; endsOn: string; image?: { data: string; type: string } | null };
 
 // Adds a booking (no id) or changes one. image: undefined keeps the current picture, null removes it.
 export async function saveSponsor(id: number | null, s: SponsorInput): Promise<number> {
   return strictly(async (c) => {
     const now = Date.now();
-    const base = [s.name, s.text, s.url, s.package, s.startsOn, s.endsOn];
+    const base = [s.name, s.text, s.url, s.package, s.share, s.startsOn, s.endsOn];
     if (id == null) {
       const r = await c.execute({
-        sql: "INSERT INTO sponsors (name, text, url, package, starts_on, ends_on, image, image_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        sql: "INSERT INTO sponsors (name, text, url, package, share, starts_on, ends_on, image, image_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         args: [...base, s.image?.data ?? null, s.image?.type ?? null, now, now],
       });
       return Number(r.lastInsertRowid);
     }
     if (s.image === undefined)
-      await c.execute({ sql: "UPDATE sponsors SET name = ?, text = ?, url = ?, package = ?, starts_on = ?, ends_on = ?, updated_at = ? WHERE id = ?", args: [...base, now, id] });
+      await c.execute({ sql: "UPDATE sponsors SET name = ?, text = ?, url = ?, package = ?, share = ?, starts_on = ?, ends_on = ?, updated_at = ? WHERE id = ?", args: [...base, now, id] });
     else
       await c.execute({
-        sql: "UPDATE sponsors SET name = ?, text = ?, url = ?, package = ?, starts_on = ?, ends_on = ?, image = ?, image_type = ?, updated_at = ? WHERE id = ?",
+        sql: "UPDATE sponsors SET name = ?, text = ?, url = ?, package = ?, share = ?, starts_on = ?, ends_on = ?, image = ?, image_type = ?, updated_at = ? WHERE id = ?",
         args: [...base, s.image?.data ?? null, s.image?.type ?? null, now, id],
       });
     return id;
@@ -2046,6 +2054,11 @@ export async function sponsorClick(id: number): Promise<string | null> {
     const { rows } = await c.execute({ sql: "UPDATE sponsors SET clicks = clicks + 1 WHERE id = ? RETURNING url", args: [id] });
     return rows.length ? String(rows[0].url) : null;
   });
+}
+
+// Counts a sponsor ad seen on screen (app/api/sponsor/view). One small write; quietly nothing if it fails.
+export async function sponsorView(id: number): Promise<void> {
+  await safely(null, (c) => c.execute({ sql: "UPDATE sponsors SET views = views + 1 WHERE id = ?", args: [id] }));
 }
 
 // Where a click goes, without counting it (bots and link previews).

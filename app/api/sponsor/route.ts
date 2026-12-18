@@ -15,6 +15,7 @@ export async function GET() {
     image: s.hasImage ? `/api/sponsor/image/${s.id}?v=${s.updatedAt}` : null,
     href: `/api/sponsor/click/${s.id}`,
     package: s.package,
+    share: s.share,
   };
   return NextResponse.json({ sponsor, networks }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600" } });
 }

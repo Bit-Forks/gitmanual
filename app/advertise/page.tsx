@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import type { ReactNode } from "react";
-import { AD_PRICES, SOCIAL_URL, type AdNumber } from "@/lib/advertise";
+import { AD_PRICES, ADS_EMAIL, ADS_MAILTO, SOCIAL_URL, type AdNumber } from "@/lib/advertise";
 import { adStats } from "@/lib/advertise-store";
 import { FINDS_ON, PICKS } from "@/lib/picks";
 import { REPO_URL } from "@/lib/site";
@@ -97,6 +97,9 @@ export default async function Advertise() {
             </a>
             <a className="btn" href="#packages">
               See the packages
+            </a>
+            <a className="btn" href={ADS_MAILTO}>
+              <span aria-hidden="true">✉</span> {ADS_EMAIL}
             </a>
           </div>
           {stats.nextOpen && (
@@ -274,6 +277,12 @@ export default async function Advertise() {
           <p className="eyebrow">Book a spot</p>
           <h2 id="adv-book">Tell us about your product</h2>
           <p className="adv-book-lead">We&apos;ll reply by email with the open months and next steps.</p>
+          <p className="adv-email">
+            Prefer to write yourself?{" "}
+            <a className="btn btn-sm" href={ADS_MAILTO}>
+              <span aria-hidden="true">✉</span> Email {ADS_EMAIL}
+            </a>
+          </p>
           <div className="doc-form">
             <ProblemForm mode="contact" kind="advertising" only />
           </div>

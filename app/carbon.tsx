@@ -9,8 +9,8 @@ import { AD_NETWORKS_DEFAULT, cleanAdNetworks, type AdNetworks } from "@/lib/ad-
 import { Logo } from "./ui";
 
 // One Carbon ad (cover format) where it's placed: manual pages of public repos, the shelf, lists and /developers.
-// While a sponsor booked on /admin/sponsors runs, it shows instead: always for Exclusive, on about half the page
-// views for Shared (Carbon gets the rest).
+// While a sponsor booked on /admin/sponsors runs, it shows instead: always for Exclusive, on its share of page views
+// for Shared (50% unless set; the ad networks get the rest).
 // Live only in production with NEXT_PUBLIC_CARBON_SERVE and NEXT_PUBLIC_CARBON_PLACEMENT set (so self-hosted copies
 // don't serve gitmanual's ads); `next dev` shows a placeholder of the same size instead, so local views never count
 // (add ?ad=blocked to the address to see the fallback on every page this tab opens, ?ad=sponsor to see a sample sponsor's ad, ?ad=on to go back). Carbon's tag goes inside a sized box so the ad doesn't shift
@@ -95,6 +95,7 @@ const SAMPLE_SPONSOR: PublicSponsor = {
   image: SAMPLE_PICTURE,
   href: "/advertise",
   package: "exclusive",
+  share: 100,
 };
 
 // What the slot shows today: the sponsor running, if any (lib/sponsor.ts), and the ad networks switched on. Asked
@@ -129,7 +130,7 @@ export function CarbonAd({ className }: { className?: string }) {
     let stop: (() => void) | undefined;
     adPlan().then(({ sponsor: s, networks }) => {
       if (gone) return;
-      const show = s && (s.package === "exclusive" || Math.random() < 0.5) ? s : null;
+      const show = s && (s.package === "exclusive" || Math.random() * 100 < (s.share ?? 50)) ? s : null;
       setSponsor(show);
       if (show) return;
       if (DEV) {
@@ -258,8 +259,9 @@ const ethicalAd: Network = async (el, signal) => {
 // A sponsor booked on /admin/sponsors, drawn in the site's own style: its picture (served by gitmanual, so nothing
 // loads from the sponsor), one line, and a link that counts the click (/api/sponsor/click) and goes on to them.
 function SponsorAd({ sponsor: s, className }: { sponsor: PublicSponsor; className: string }) {
+  const seen = useSeen(s.id);
   return (
-    <aside className={`${className} ad-sponsor`} aria-label={`Ad: ${s.name}`}>
+    <aside ref={seen} className={`${className} ad-sponsor`} aria-label={`Ad: ${s.name}`}>
       <a className="ad-sp-link" href={s.href} target="_blank" rel="sponsored noopener">
         {s.image && <img className="ad-sp-img" src={s.image} alt={s.name} width={600} height={400} />}
         <span className="ad-sp-text">
@@ -272,6 +274,37 @@ function SponsorAd({ sponsor: s, className }: { sponsor: PublicSponsor; classNam
       </span>
     </aside>
   );
+}
+
+// Counts a sponsor's ad as seen once at least half of it has been on screen for a second, once per page. Sent with
+// sendBeacon, which the browser delivers in the background, so counting never holds up the page. Not in `next dev`
+// or for the made-up sample sponsor.
+const SEEN_MS = 1000;
+function useSeen(id: number) {
+  const ref = useRef<HTMLElement>(null);
+  const page = usePathname();
+  useEffect(() => {
+    const el = ref.current;
+    if (DEV || !id || !el || typeof IntersectionObserver === "undefined") return;
+    let timer: number | undefined;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        window.clearTimeout(timer);
+        if (!e.isIntersecting || e.intersectionRatio < 0.5) return;
+        timer = window.setTimeout(() => {
+          io.disconnect();
+          navigator.sendBeacon?.(`/api/sponsor/view/${id}`);
+        }, SEEN_MS);
+      },
+      { threshold: 0.5 },
+    );
+    io.observe(el);
+    return () => {
+      window.clearTimeout(timer);
+      io.disconnect();
+    };
+  }, [id, page]);
+  return ref;
 }
 
 // In-house, text links only (Carbon allows that), and only while no Carbon ad is showing. The box hops in once.
