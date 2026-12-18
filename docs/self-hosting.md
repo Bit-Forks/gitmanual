@@ -175,6 +175,7 @@ All settings are environment variables, and every one is optional for local use.
 | `CHAT_ENABLED`, `CHAT_MODEL` | Optional: `CHAT_ENABLED=on` turns on "Ask about this repo" (needs the key, the GitHub App and a database). `CHAT_MODEL` picks the model |
 | `PRO_ENABLED`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Optional: [GitManual Pro](https://gitmanual.com/pro) through Stripe. Run `npm run stripe:setup` once and add a webhook at `/api/stripe/webhook` |
 | `NEXT_PUBLIC_CARBON_SERVE`, `NEXT_PUBLIC_CARBON_PLACEMENT` | Optional: one Carbon ad on manual, shelf, list and developer pages (hidden for Pro). `next dev` shows a placeholder |
+| `NEXT_PUBLIC_ETHICALADS_PUBLISHER` | Optional: EthicalAds in the same box as Carbon. Which network runs, and the share of page views that ask EthicalAds first, is switched on /admin/sponsors; each fills in when the other has no ad. Never both on one page |
 | `INDEXNOW_KEY` | Optional: tells Bing and others about each new manual right away |
 | `NEXT_CHROME_EXTENSION_URL`, `PRODUCT_HUNT_URL` | Optional: links to the extension's store page and to a launch page |
 | `NEXT_PUBLIC_REPO_URL` | Your fork's GitHub URL: a GitHub link with stars in the menu, and "Report a wrong setup" |

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { AD_FREE_COOKIE, REPO_URL } from "@/lib/site";
 import Link from "next/link";
 import type { PublicSponsor } from "@/lib/sponsor";
+import { AD_NETWORKS_DEFAULT, cleanAdNetworks, type AdNetworks } from "@/lib/ad-networks";
 import { Logo } from "./ui";
 
 // One Carbon ad (cover format) where it's placed: manual pages of public repos, the shelf, lists and /developers.
@@ -15,6 +16,7 @@ import { Logo } from "./ui";
 // (add ?ad=blocked to the address to see the fallback on every page this tab opens, ?ad=sponsor to see a sample sponsor's ad, ?ad=on to go back). Carbon's tag goes inside a sized box so the ad doesn't shift
 // the page, and is loaded again on each new page, since moving between pages here doesn't reload the browser.
 // When the ad can't show (an ad blocker stopped the script, or no ad came back), the box asks for a sponsor instead.
+// EthicalAds: see ETHICAL_PUBLISHER below.
 // Pro accounts see no ad at all: lib/adfree.ts sets a cookie, the layout marks the page before it paints (the CSS
 // hides .ad), and the script isn't loaded. Once a day the browser asks /api/pro again, which renews the cookie
 // after a renewal or removes it once Pro ends; a browser that had Pro before asks too, to pick it back up.
@@ -23,7 +25,14 @@ const valid = (v: string | undefined) => (v && /^[\w-]+$/.test(v) ? v : null);
 const SERVE = valid(process.env.NEXT_PUBLIC_CARBON_SERVE);
 const PLACEMENT = valid(process.env.NEXT_PUBLIC_CARBON_PLACEMENT);
 const DEV = process.env.NODE_ENV === "development";
-const LIVE = !DEV && SERVE && PLACEMENT;
+const CARBON = Boolean(!DEV && SERVE && PLACEMENT);
+// EthicalAds (ethicalads.io) shares the box with Carbon. Which of them run, and the share of page views that ask
+// EthicalAds first, are switched on /admin/sponsors (lib/ad-networks.ts) and come with the sponsor answer; the other
+// fills in when the first has no ad. Never both on one page: both networks require theirs to be the only ad there.
+// Their publisher id is public (it's in the page), so it's a NEXT_PUBLIC_ setting.
+const ETHICAL_PUBLISHER = valid(process.env.NEXT_PUBLIC_ETHICALADS_PUBLISHER);
+const ETHICAL = Boolean(!DEV && ETHICAL_PUBLISHER);
+const LIVE = CARBON || ETHICAL;
 const OWNER = REPO_URL?.match(/github\.com\/([\w-]+)\//)?.[1] ?? null;
 const WAIT = 4000; // ms for the ad to appear once the script has loaded
 const PREVIEW_KEY = "gitmanual-ad-preview";
@@ -88,19 +97,21 @@ const SAMPLE_SPONSOR: PublicSponsor = {
   package: "exclusive",
 };
 
-// The sponsor running today, if any (lib/sponsor.ts), asked once per tab and again after 5 minutes.
-let sponsorAsk: { at: number; p: Promise<PublicSponsor | null> } | null = null;
-function currentSponsor(): Promise<PublicSponsor | null> {
-  if (DEV && preview() === "sponsor") return Promise.resolve(SAMPLE_SPONSOR);
-  if (!sponsorAsk || Date.now() - sponsorAsk.at > 5 * 60 * 1000)
-    sponsorAsk = {
+// What the slot shows today: the sponsor running, if any (lib/sponsor.ts), and the ad networks switched on. Asked
+// once per tab and again after 5 minutes. If the answer doesn't come, no sponsor and the default networks.
+type Plan = { sponsor: PublicSponsor | null; networks: AdNetworks };
+let planAsk: { at: number; p: Promise<Plan> } | null = null;
+function adPlan(): Promise<Plan> {
+  if (DEV && preview() === "sponsor") return Promise.resolve({ sponsor: SAMPLE_SPONSOR, networks: AD_NETWORKS_DEFAULT });
+  if (!planAsk || Date.now() - planAsk.at > 5 * 60 * 1000)
+    planAsk = {
       at: Date.now(),
       p: fetch("/api/sponsor")
         .then((r) => (r.ok ? r.json() : null))
-        .then((j: { sponsor?: PublicSponsor | null } | null) => j?.sponsor ?? null)
-        .catch(() => null),
+        .then((j: { sponsor?: PublicSponsor | null; networks?: unknown } | null) => ({ sponsor: j?.sponsor ?? null, networks: cleanAdNetworks(j?.networks) }))
+        .catch(() => ({ sponsor: null, networks: AD_NETWORKS_DEFAULT })),
     };
-  return sponsorAsk.p;
+  return planAsk.p;
 }
 
 export function CarbonAd({ className }: { className?: string }) {
@@ -116,7 +127,7 @@ export function CarbonAd({ className }: { className?: string }) {
     if (adFree()) return;
     let gone = false;
     let stop: (() => void) | undefined;
-    currentSponsor().then((s) => {
+    adPlan().then(({ sponsor: s, networks }) => {
       if (gone) return;
       const show = s && (s.package === "exclusive" || Math.random() < 0.5) ? s : null;
       setSponsor(show);
@@ -129,22 +140,21 @@ export function CarbonAd({ className }: { className?: string }) {
       }
       const el = box.current;
       if (!LIVE || !el) return;
-      let timer: number | undefined;
-      // Shown means something besides the tag landed in the box and takes up room (blockers can also hide it).
-      const shown = () => [...el.children].some((c) => c.tagName !== "SCRIPT" && (c as HTMLElement).offsetHeight > 0);
-      const tag = document.createElement("script");
-      tag.async = true;
-      tag.id = "_carbonads_js";
-      tag.src = `https://cdn.carbonads.com/carbon.js?serve=${SERVE}&placement=${PLACEMENT}&format=cover`;
-      tag.onerror = () => setBlocked(true);
-      tag.onload = () => {
-        timer = window.setTimeout(() => !shown() && setBlocked(true), WAIT);
-      };
-      el.appendChild(tag);
+      const nets = [ETHICAL && networks.ethical && ethicalAd, CARBON && networks.carbon && carbonAd].filter((n): n is Network => Boolean(n));
+      if (Math.random() * 100 >= networks.share) nets.reverse();
+      const signal = { gone: false };
       stop = () => {
-        window.clearTimeout(timer);
+        signal.gone = true;
         el.innerHTML = "";
       };
+      (async () => {
+        for (const net of nets) {
+          if (await net(el, signal)) return;
+          if (signal.gone) return;
+          el.innerHTML = "";
+        }
+        setBlocked(true);
+      })();
     });
     return () => {
       gone = true;
@@ -159,7 +169,7 @@ export function CarbonAd({ className }: { className?: string }) {
       <AdFallback className={cls} />
     ) : (
       <div className={`${cls} ad-placeholder`} aria-hidden="true">
-        <span>Carbon ad</span>
+        <span>Ad (Carbon or EthicalAds)</span>
         <small>Placeholder, only in local dev</small>
       </div>
     );
@@ -172,6 +182,78 @@ export function CarbonAd({ className }: { className?: string }) {
     </>
   );
 }
+
+// One ad network: puts its ad in the box and says whether one showed within WAIT. The box is filled outside React
+// (both scripts write into it themselves), and emptied before the next network or page.
+type Network = (el: HTMLElement, signal: { gone: boolean }) => Promise<boolean>;
+
+// Shown means something besides a script tag landed in the box and takes up room (blockers can also hide it).
+const shownIn = (el: HTMLElement) => [...el.querySelectorAll("*")].some((c) => c.tagName !== "SCRIPT" && (c as HTMLElement).offsetHeight > 0);
+
+// Waits up to WAIT for check() to be true, giving up early when the page has moved on.
+const waitFor = (check: () => boolean, signal: { gone: boolean }) =>
+  new Promise<boolean>((done) => {
+    const start = Date.now();
+    const tick = () => {
+      if (signal.gone) return done(false);
+      if (check()) return done(true);
+      if (Date.now() - start > WAIT) return done(false);
+      window.setTimeout(tick, 250);
+    };
+    tick();
+  });
+
+// Carbon's tag goes inside the box and loads its ad there; it's added again on each page.
+const carbonAd: Network = (el, signal) =>
+  new Promise((done) => {
+    const tag = document.createElement("script");
+    tag.async = true;
+    tag.id = "_carbonads_js";
+    tag.src = `https://cdn.carbonads.com/carbon.js?serve=${SERVE}&placement=${PLACEMENT}&format=cover`;
+    tag.onerror = () => done(false);
+    tag.onload = () => waitFor(() => shownIn(el), signal).then(done);
+    el.appendChild(tag);
+  });
+
+// EthicalAds' script is loaded once per tab; each page then adds an empty placement and asks for an ad with
+// ethicalads.load(), which fills placements it hasn't filled yet and marks them "loaded" (data-ea-manual stops the
+// script loading it by itself on the first page, so there's one way it loads). No ad, or a blocked script, leaves
+// the placement empty and unmarked.
+type EthicalAds = { load: () => void };
+let ethicalScript: Promise<EthicalAds | null> | null = null;
+function ethicalClient(): Promise<EthicalAds | null> {
+  const w = window as unknown as { ethicalads?: EthicalAds };
+  if (w.ethicalads) return Promise.resolve(w.ethicalads);
+  ethicalScript ??= new Promise((done) => {
+    const tag = document.createElement("script");
+    tag.async = true;
+    tag.src = "https://media.ethicalads.io/media/client/ethicalads.min.js";
+    tag.onload = () => done(w.ethicalads ?? null);
+    tag.onerror = () => {
+      ethicalScript = null; // a later page may try again (e.g. the network came back)
+      done(null);
+    };
+    document.head.appendChild(tag);
+  });
+  return ethicalScript;
+}
+
+const ethicalAd: Network = async (el, signal) => {
+  const client = await ethicalClient();
+  if (!client || signal.gone || !ETHICAL_PUBLISHER) return false;
+  const spot = document.createElement("div");
+  spot.dataset.eaPublisher = ETHICAL_PUBLISHER;
+  spot.dataset.eaType = "image";
+  spot.dataset.eaManual = "true";
+  spot.className = "ea-spot bordered";
+  el.appendChild(spot);
+  try {
+    client.load();
+  } catch {
+    return false;
+  }
+  return waitFor(() => spot.classList.contains("loaded") && shownIn(spot), signal);
+};
 
 // A sponsor booked on /admin/sponsors, drawn in the site's own style: its picture (served by gitmanual, so nothing
 // loads from the sponsor), one line, and a link that counts the click (/api/sponsor/click) and goes on to them.

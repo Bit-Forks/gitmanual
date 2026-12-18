@@ -78,6 +78,8 @@ h1, h2, h3 { text-wrap: balance; margin: 0; }
 .ad-placeholder span { font-weight: 600; color: var(--ink); }
 .ad-head { max-width: none; }
 .ad[hidden] { display: none; }
+/* EthicalAds' image ad is narrower than the box: centred in it (app/carbon.tsx). */
+.ad:has(> .ea-spot) { display: flex; justify-content: center; align-items: flex-start; }
 html[data-noads] .ad { display: none; } /* Pro: no ads, and no space kept for one */
 /* When no ad shows: a support card on the same dotted sheet as the hero's diagram, with the box hopping in. */
 .ad-fallback {
@@ -2443,6 +2445,15 @@ th.col-num .th-sort { flex-direction: row-reverse; }
 /* /admin/sponsors */
 .sp-form { margin: 0 0 28px; padding: 18px 20px 20px; background: var(--sheet); border: 2px solid var(--ink); border-radius: 14px; box-shadow: var(--hard); }
 .sp-form h2 { margin-top: 0; }
+.an-help { margin: 4px 0 14px; color: var(--pencil); font-size: var(--fs-small); }
+.an-nets { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.an-net { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.an-net input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--wrench); }
+.an-net small { color: var(--pencil); }
+.an-net .an-missing { display: block; color: #a33a0b; }
+.an-share { display: grid; gap: 6px; margin-top: 16px; max-width: 460px; font-size: var(--fs-small); }
+.an-share input { accent-color: var(--wrench); }
+.an-note { color: var(--pencil); font-size: var(--fs-small); }
 .sp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .sp-wide { grid-column: 1 / -1; }
 .sp-grid input:not([type="file"]), .sp-grid select { height: 38px; padding: 0 10px; border: 1.5px solid var(--ink); border-radius: 8px; font: inherit; background: var(--sheet); }

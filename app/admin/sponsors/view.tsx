@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { AdNetworks } from "@/lib/ad-networks";
 import type { Sponsor } from "@/lib/db";
 import { SPONSOR_IMAGE_TYPES, SPONSOR_LIMITS, today } from "@/lib/sponsor";
 
@@ -74,10 +75,13 @@ export function SponsorsAdmin() {
 
   return (
     <>
+      <NetworksCard />
+
+      <h2>Sponsors</h2>
       <p>
-        While a booking runs, its ad shows in the ad slot on manual pages, the shelf, lists and developer pages. <b>Exclusive</b> replaces Carbon;{" "}
-        <b>Shared</b> takes turns with it (about half the page views each). Dates are whole days in UTC; one booking runs at a time, and Carbon
-        comes back by itself when it ends. Clicks are counted without cookies; bots aren&apos;t counted.
+        While a booking runs, its ad shows in the ad slot on manual pages, the shelf, lists and developer pages. <b>Exclusive</b> replaces the ad networks;{" "}
+        <b>Shared</b> takes turns with them (about half the page views each). Dates are whole days in UTC; one booking runs at a time, and the
+        ad networks come back by themselves when it ends. Clicks are counted without cookies; bots aren&apos;t counted.
       </p>
 
       {!draft && (
@@ -99,7 +103,7 @@ export function SponsorsAdmin() {
             <label className="rp-field">
               <span>Package</span>
               <select value={draft.package} onChange={(e) => setDraft({ ...draft, package: e.target.value === "exclusive" ? "exclusive" : "shared" })}>
-                <option value="shared">Shared: takes turns with Carbon</option>
+                <option value="shared">Shared: takes turns with the ad networks</option>
                 <option value="exclusive">Exclusive: the only ad</option>
               </select>
             </label>
@@ -147,7 +151,7 @@ export function SponsorsAdmin() {
 
       <h2>Bookings</h2>
       {list.length === 0 ? (
-        <p>None yet: the ad slot shows Carbon.</p>
+        <p>None yet: the ad slot shows the ad networks above.</p>
       ) : (
         <div className="doc-table-wrap">
           <table className="doc-table">
@@ -193,5 +197,79 @@ export function SponsorsAdmin() {
         </div>
       )}
     </>
+  );
+}
+
+// Which ad networks fill the slot when no sponsor does (lib/ad-networks.ts). Saved here, seen on the site within
+// about 5 minutes (the slot's answer from /api/sponsor is cached that long). A network whose id isn't set in Vercel
+// can be switched on, but says it won't show until it is.
+function NetworksCard() {
+  const [saved, setSaved] = useState<AdNetworks | null>(null);
+  const [draft, setDraft] = useState<AdNetworks | null>(null);
+  const [setUp, setSetUp] = useState<{ carbon: boolean; ethical: boolean } | null>(null);
+  const [state, setState] = useState<"idle" | "saving" | "saved" | string>("idle");
+
+  useEffect(() => {
+    fetch("/api/admin/ad-networks", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { networks: AdNetworks; setUp: { carbon: boolean; ethical: boolean } } | null) => {
+        if (!j) return setState("Couldn't load the ad networks.");
+        setSaved(j.networks);
+        setDraft(j.networks);
+        setSetUp(j.setUp);
+      })
+      .catch(() => setState("Couldn't load the ad networks."));
+  }, []);
+
+  if (!draft || !saved || !setUp) return state !== "idle" ? <p role="alert">{state}</p> : null;
+
+  const changed = JSON.stringify(draft) !== JSON.stringify(saved);
+  const both = draft.carbon && draft.ethical;
+  async function save() {
+    setState("saving");
+    const r = await fetch("/api/admin/ad-networks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return setState(j.error ?? "Couldn't save.");
+    setSaved(j.networks);
+    setDraft(j.networks);
+    setState("saved");
+  }
+  const toggle = (k: "carbon" | "ethical", label: string, site: string) => (
+    <label className="an-net">
+      <input type="checkbox" checked={draft[k]} onChange={(e) => (setDraft({ ...draft, [k]: e.target.checked }), setState("idle"))} />
+      <span>
+        <b>{label}</b> <small>{site}</small>
+        {!setUp[k] && <small className="an-missing">Its id isn&apos;t set in Vercel, so it won&apos;t show yet.</small>}
+      </span>
+    </label>
+  );
+
+  return (
+    <section className="sp-form an-card" aria-labelledby="an-h">
+      <h2 id="an-h">Ad networks</h2>
+      <p className="an-help">
+        Fill the ad slot when no sponsor does. Only one ad is ever on a page: with both on, one is asked first and the other fills in when it has no
+        ad. With neither, the slot asks readers to support gitmanual. Pro readers see no ads either way.
+      </p>
+      <div className="an-nets">
+        {toggle("carbon", "Carbon", "carbonads.net")}
+        {toggle("ethical", "EthicalAds", "ethicalads.io")}
+      </div>
+      {both && (
+        <label className="an-share">
+          <span>
+            Ask EthicalAds first on <b>{draft.share}%</b> of page views, Carbon first on <b>{100 - draft.share}%</b>
+          </span>
+          <input type="range" min={0} max={100} step={5} value={draft.share} onChange={(e) => (setDraft({ ...draft, share: Number(e.target.value) }), setState("idle"))} />
+        </label>
+      )}
+      <p className="sp-actions">
+        <button type="button" className="btn btn-go" disabled={!changed || state === "saving"} onClick={save}>
+          {state === "saving" ? "Saving…" : "Save"}
+        </button>
+        {state === "saved" && <span className="an-note">Saved. The site picks it up within about 5 minutes.</span>}
+        {state !== "idle" && state !== "saving" && state !== "saved" && <span role="alert" className="sp-problem">{state}</span>}
+      </p>
+    </section>
   );
 }
