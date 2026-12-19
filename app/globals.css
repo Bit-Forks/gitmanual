@@ -818,6 +818,13 @@ code.flow-label { font: 600 var(--fs-meta)/1.4 var(--mono); background: none; bo
 .vote-btns { display: flex; gap: 8px; }
 .vote-yes { background: var(--yes); }
 .vote-report { margin-top: 6px; font-size: var(--fs-meta); }
+/* "Did you get it running?" and "Still stuck?" in one box: the two panels lose their own frames and share this one. */
+.stuck { margin: 24px 0 16px; background: var(--sheet); border: 1.5px solid var(--ink); border-radius: 16px; }
+.stuck:empty { display: none; }
+.stuck > .panel { margin: 0; border: 0; border-radius: 0; background: transparent; }
+.stuck > .panel + .panel { border-top: 1.5px dashed var(--line-strong); }
+.stuck-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.stuck .btn svg { vertical-align: -3px; }
 .problems-table td, .problems-table th { vertical-align: top; }
 .problems-text { min-width: 280px; max-width: 520px; }
 .problems-text p { margin: 0; white-space: pre-wrap; }

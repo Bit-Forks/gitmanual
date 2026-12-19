@@ -34,7 +34,7 @@ import { GitHubMark } from "./github-mark";
 import { StarAsk, askForStar } from "./star-ask";
 import type { Inspection } from "@/lib/inspection/types";
 import { BUCKETS, bucketOf, fixFirst, triage, verdict, type Teaser } from "@/lib/inspection/labels";
-import { Chat } from "./chat";
+import { Chat, OpenChatButton } from "./chat";
 import { CodeBlock, CopyButton, RepoForm, Wrenches, detectArch, detectOS, isPhone, useLazyDialog } from "./ui";
 
 type Result = {
@@ -154,6 +154,7 @@ function AskAi({ prompt, os }: { prompt: string; os: OS }) {
           Ask ChatGPT
         </a>
         <CopyButton text={prompt} className="btn btn-sm" label="Copy the prompt" />
+        <OpenChatButton />
       </div>
     </div>
   );
@@ -828,11 +829,10 @@ function Report({
 
           {!priv && <OsHelp guide={osGuide(result, os)} title={osGuideTitle(meta.fullName, os)} />}
 
+          {/* "Did you get it running?" and "Still stuck?" as one panel: the vote on top, the help for when it didn't work
+              right under it, instead of two cards apart. */}
+          <section className="stuck" aria-label="Did it work?">
           {!priv && <DidItWork repo={meta.fullName} os={os} votes={result.votes} onVotes={onVotes} steps={steps.map((s) => s.title)} version={result.version ?? 0} />}
-
-          {chat && !priv && <Chat repo={meta.fullName} os={os} />}
-
-          {inspection && !priv && <ManualArchitecture repo={meta.fullName} />}
 
           {aiGuide && !priv && (
             <div className="panel ai">
@@ -843,7 +843,10 @@ function Report({
                     GitManual AI Agent reads the {Object.keys(files).length} key files and writes a step-by-step guide for {OS_LABEL[os]}. Once written, it&apos;s saved for everyone.
                   </p>
                 </div>
-                <GuideButton status={guideStatus} loading={guideLoading} written={Boolean(guide)} onGuide={onGuide} page={`/${meta.fullName}/${OS_SLUG[os]}`} />
+                <div className="stuck-btns">
+                  <GuideButton status={guideStatus} loading={guideLoading} written={Boolean(guide)} onGuide={onGuide} page={`/${meta.fullName}/${OS_SLUG[os]}`} />
+                  <OpenChatButton />
+                </div>
               </div>
               {guideStatus && !guideStatus.saved && !guide && (
                 <p className="note guide-allowance">
@@ -860,6 +863,11 @@ function Report({
             </div>
           )}
           {(!aiGuide || priv) && <AskAi prompt={askPrompt(result, os, myArch)} os={os} />}
+          </section>
+
+          {chat && !priv && <Chat repo={meta.fullName} os={os} />}
+
+          {inspection && !priv && <ManualArchitecture repo={meta.fullName} />}
 
           {suggestions && (
             <Suspense fallback={null}>

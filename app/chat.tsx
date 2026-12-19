@@ -57,6 +57,28 @@ function loadChat(repo: string, login: string): SavedChat | null {
   return null;
 }
 
+// Other parts of the page ("Still stuck?") open this chat with OpenChatButton. The button shows only once the chat
+// says it's switched on, so it never opens nothing.
+const OPEN_CHAT = "gitmanual:open-chat";
+const CHAT_ON = "gitmanual:chat-on";
+let chatOn = false;
+
+export function OpenChatButton({ className = "btn btn-sm" }: { className?: string }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const show = () => setOn(chatOn);
+    show();
+    window.addEventListener(CHAT_ON, show);
+    return () => window.removeEventListener(CHAT_ON, show);
+  }, []);
+  if (!on) return null;
+  return (
+    <button type="button" className={className} onClick={() => window.dispatchEvent(new Event(OPEN_CHAT))}>
+      <AiIcon /> Ask about this repo
+    </button>
+  );
+}
+
 export function Chat({ repo, os }: { repo: string; os: OS }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -76,6 +98,21 @@ export function Chat({ repo, os }: { repo: string; os: OS }) {
       .then(setStatus)
       .catch(() => setStatus({ enabled: false }));
   }, []);
+
+  // Tell OpenChatButton whether there's a chat to open, and open when it's clicked.
+  const enabled = Boolean(status?.enabled);
+  useEffect(() => {
+    chatOn = enabled;
+    window.dispatchEvent(new Event(CHAT_ON));
+    if (!enabled) return;
+    const openIt = () => setOpen(true);
+    window.addEventListener(OPEN_CHAT, openIt);
+    return () => {
+      window.removeEventListener(OPEN_CHAT, openIt);
+      chatOn = false;
+      window.dispatchEvent(new Event(CHAT_ON));
+    };
+  }, [enabled]);
 
   useEffect(() => {
     log.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
