@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { LAYERS, layerOf, type Architecture } from "@/lib/architecture";
 import type { Inspection } from "@/lib/inspection/types";
 
 // Deep Inspection's charts, drawn from data the report already holds. Each one answers a question in the report and
@@ -42,24 +43,8 @@ function useTip(fallback = 640) {
 }
 
 // ── How it fits together: parts in layers, left to right, with the links Claude found ─────────────────────────────
-const LAYERS: { name: string; re: RegExp }[] = [
-  { name: "What people use", re: /front|web ?(ui|app|client)|\bui\b|client|browser|mobile|desktop|cli\b|command|extension|dashboard|website|editor|app shell/i },
-  { name: "What runs it", re: /api|backend|server|service|worker|queue|job|schedul|gateway|bot|engine|core|runtime|plugin|node|pipeline|realtime|streaming/i },
-  { name: "Where data lives", re: /database|\bdb\b|postgres|mysql|sqlite|mongo|redis|cache|storage|s3|search|index|vector|file ?system|blob/i },
-  { name: "Outside services", re: /external|third|provider|openai|anthropic|stripe|email|smtp|oauth|\bllm\b|ai model|cloud|webhook|github|google/i },
-];
-function layerOf(p: { name: string; role: string }): number {
-  const text = `${p.name} ${p.role}`;
-  // The name decides first: "Web app" is something people use even when its role mentions the API it calls.
-  for (const t of [p.name, text]) {
-    const hit = [2, 3, 0, 1].find((i) => LAYERS[i].re.test(t));
-    if (hit !== undefined) return hit;
-  }
-  return 1;
-}
-
-export function ArchitectureDiagram({ report }: { report: Inspection }) {
-  const a = report.architecture!;
+// Each part opens its first path on GitHub when fileUrl is given (a new tab); hover or focus lights up its links.
+export function ArchitectureDiagram({ architecture: a, fileUrl }: { architecture: Architecture; fileUrl?: (path: string) => string }) {
   const tip = useTip(900);
   const [active, setActive] = useState<string | null>(null);
   const parts = a.parts.map((p) => ({ ...p, layer: layerOf(p) }));
@@ -69,7 +54,10 @@ export function ArchitectureDiagram({ report }: { report: Inspection }) {
   const width = tip.width;
   // Columns when there's room for them; otherwise the layers stack top to bottom, so it always fits the panel.
   const across = width >= used.length * 170 + (used.length - 1) * 56;
-  const GAP = across ? Math.min(96, Math.max(48, (width - used.length * 190) / Math.max(1, used.length - 1))) : 0;
+  // Labelled links need room between the columns for their label, so the gap can grow to fit the longest one.
+  const longest = Math.max(0, ...(a.links ?? []).map((l) => l.label.length));
+  const room = longest ? Math.min(170, longest * 6.6 + 34) : 96;
+  const GAP = across ? Math.min(Math.max(96, room), Math.max(48, (width - used.length * 170) / Math.max(1, used.length - 1))) : 0;
   const BW = across ? Math.min(220, (width - (used.length - 1) * GAP) / used.length) : 0;
   const H = 58;
   const pos = new Map<string, { x: number; y: number; w: number }>();
@@ -103,6 +91,12 @@ export function ArchitectureDiagram({ report }: { report: Inspection }) {
     height = y;
   }
   const links = (a.links ?? []).filter((l) => pos.has(l.from) && pos.has(l.to));
+  // Drawn once per pair: A→B and B→A become one line with an arrow at each end (both stay in the hover tip).
+  const drawn = links.filter((l, i) => links.findIndex((o) => (o.from === l.to && o.to === l.from) || (o.from === l.from && o.to === l.to)) === i);
+  const twoWay = (l: { from: string; to: string }) => links.some((o) => o.from === l.to && o.to === l.from);
+  const leftmost = Math.min(...[...pos.values()].map((v) => v.x));
+  // Room on the left for a loop round the first column when the boxes start at the very edge.
+  const padL = across && leftmost < 30 && drawn.some((l) => pos.get(l.from)!.x === leftmost && pos.get(l.to)!.x === leftmost) ? 34 : 4;
   const route = (l: { from: string; to: string }) => {
     const [f, t] = [pos.get(l.from)!, pos.get(l.to)!];
     const lane = skips.indexOf(l as never);
@@ -120,15 +114,19 @@ export function ArchitectureDiagram({ report }: { report: Inspection }) {
       return { d: `M${x1} ${f.y} C${x1} ${ly}, ${x1} ${ly}, ${x1 + 20 * dir} ${ly} L${x2 - 20 * dir} ${ly} C${x2} ${ly}, ${x2} ${ly}, ${x2} ${t.y - 3}`, mx: r1((x1 + x2) / 2), my: ly };
     }
     if (f.x === t.x) {
-      const x = f.x + f.w;
+      // Within one column: a loop round the outside edge (the left one for the first column), clear of the gaps
+      // where the other links' labels sit.
+      const left = f.x === leftmost && used.length > 1;
+      const x = left ? f.x : f.x + f.w;
+      const out = left ? -30 : 30;
       const [y1, y2] = [f.y + H / 2, t.y + H / 2];
-      return { d: `M${x} ${y1} C${x + 30} ${y1}, ${x + 30} ${y2}, ${x + 3} ${y2}`, mx: r1(x + 22), my: r1((y1 + y2) / 2) };
+      return { d: `M${x} ${y1} C${x + out} ${y1}, ${x + out} ${y2}, ${x + (left ? -3 : 3)} ${y2}`, mx: r1(x + out * 0.75), my: r1((y1 + y2) / 2) };
     }
     const fwd = t.x > f.x;
     const [x1, x2] = fwd ? [f.x + f.w, t.x - 3] : [f.x, t.x + t.w + 3];
     const [y1, y2] = [f.y + H / 2, t.y + H / 2];
     const c = (x2 - x1) / 2;
-    const k = 0.68;
+    const k = 0.5; // the label sits in the middle of the gap, clear of both boxes
     const bez = (p0: number, p1: number, p2: number, p3: number) => (1 - k) ** 3 * p0 + 3 * (1 - k) ** 2 * k * p1 + 3 * (1 - k) * k ** 2 * p2 + k ** 3 * p3;
     return { d: `M${x1} ${y1} C${x1 + c} ${y1}, ${x2 - c} ${y2}, ${x2} ${y2}`, mx: r1(bez(x1, x1 + c, x2 - c, x2)), my: r1(bez(y1, y1, y2, y2)) };
   };
@@ -140,7 +138,7 @@ export function ArchitectureDiagram({ report }: { report: Inspection }) {
   const near = (name: string) => !active || name === active || links.some((l) => (l.from === active && l.to === name) || (l.to === active && l.from === name));
   return (
     <div className="ich-arch" ref={tip.box}>
-      <svg viewBox={`-4 -4 ${width + 8} ${height + 8}`} width={width} height={height} role="img" aria-label={`${parts.length} parts${links.length ? ` and ${links.length} links` : ""}: ${parts.map((p) => p.name).join(", ")}`}>
+      <svg viewBox={`${-padL} -4 ${width + padL + 4} ${height + 8}`} width={width} height={height} role="img" aria-label={`${parts.length} parts${links.length ? ` and ${links.length} links` : ""}: ${parts.map((p) => p.name).join(", ")}`}>
         <defs>
           <marker id="ich-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0 0 L10 5 L0 10 z" fill="var(--pencil)" />
@@ -154,13 +152,14 @@ export function ArchitectureDiagram({ report }: { report: Inspection }) {
             </text>
           );
         })}
-        {links.map((l) => {
+        {drawn.map((l) => {
           const p = route(l);
           const on = !active || l.from === active || l.to === active;
+          const inColumn = pos.get(l.from)!.x === pos.get(l.to)!.x;
           return (
             <g key={`${l.from}>${l.to}`} className={`ich-link${on ? "" : " dim"}${active && on ? " hot" : ""}`}>
-              <path d={p.d} fill="none" strokeWidth="1.5" markerEnd="url(#ich-arrow)" />
-              {l.label && across && (
+              <path d={p.d} fill="none" strokeWidth="1.5" markerEnd="url(#ich-arrow)" markerStart={twoWay(l) ? "url(#ich-arrow)" : undefined} />
+              {l.label && across && !inColumn && !twoWay(l) && (
                 <g transform={`translate(${p.mx} ${p.my})`}>
                   <rect x={-(l.label.length * 3.3 + 7)} y={-9} width={l.label.length * 6.6 + 14} height={18} rx={9} />
                   <text textAnchor="middle" y={4} className="ich-link-label">
@@ -176,14 +175,14 @@ export function ArchitectureDiagram({ report }: { report: Inspection }) {
           const enter = (e: { currentTarget: Element }) => {
             setActive(p.name);
             const out = links.filter((l) => l.from === p.name).map((l) => `${l.to}${l.label ? ` (${l.label})` : ""}`);
-            tip.show(e, <><b>{p.name}</b> {p.role}{out.length ? <><br />Talks to {out.join(", ")}</> : null}</>);
+            tip.show(e, <><b>{p.name}</b> {p.role}{out.length ? <><br />Talks to {out.join(", ")}</> : null}{fileUrl && p.paths[0] ? <><br />Click to open {p.paths[0]}</> : null}</>);
           };
           const leave = () => {
             setActive(null);
             tip.hide();
           };
-          return (
-            <g key={p.name} className={`ich-part${near(p.name) ? "" : " dim"}`} tabIndex={0} onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave}>
+          const box = (
+            <>
               <rect x={x} y={y} width={w} height={H} rx={12} />
               <text x={x + 12} y={y + 24} className="ich-part-name">
                 {clip(p.name, w, 8.4)}
@@ -191,6 +190,17 @@ export function ArchitectureDiagram({ report }: { report: Inspection }) {
               <text x={x + 12} y={y + 43} className="ich-part-path">
                 {clip(p.paths[0] ?? "", w, 6.7)}
               </text>
+            </>
+          );
+          const cls = `ich-part${near(p.name) ? "" : " dim"}`;
+          const href = fileUrl && p.paths[0] ? fileUrl(p.paths[0]) : null;
+          return href ? (
+            <a key={p.name} href={href} target="_blank" rel="noreferrer" className={`${cls} linked`} aria-label={`${p.name}: open ${p.paths[0]} on GitHub`} onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave}>
+              {box}
+            </a>
+          ) : (
+            <g key={p.name} className={cls} tabIndex={0} onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave}>
+              {box}
             </g>
           );
         })}

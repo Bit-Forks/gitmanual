@@ -26,6 +26,7 @@ import { proUrl, SIGNED_IN_COOKIE } from "@/lib/site";
 import { disconnect, fetchPrivate, PrivateAccess } from "./private";
 import { CarbonAd } from "./carbon";
 import { ArchitectureDiagram } from "./inspection-charts";
+import { partUrl, toMermaid, type Architecture } from "@/lib/architecture";
 import { PaymentPending, REPO_PRICE, UnlockChoice } from "./buy-repo";
 import { InspectDialog } from "./inspect-dialog";
 import { ReportProblem } from "./report-problem";
@@ -867,7 +868,7 @@ function Report({
 
           {chat && !priv && <Chat repo={meta.fullName} os={os} />}
 
-          {inspection && !priv && <ManualArchitecture repo={meta.fullName} />}
+          {!priv && <ManualArchitecture repo={meta.fullName} htmlUrl={meta.htmlUrl} branch={meta.branch} inspection={inspection} />}
 
           {suggestions && (
             <Suspense fallback={null}>
@@ -1843,51 +1844,86 @@ export function InspectionPreview({ repo, r }: { repo: string; r: Inspection }) 
   );
 }
 
-function ManualArchitecture({ repo }: { repo: string }) {
-  const state = useSavedInspection(repo);
+type DiagramReply = { diagram: { architecture: Architecture | null; source: "inspection" | "free" } | null; canDraw?: boolean };
+
+function ManualArchitecture({ repo, htmlUrl, branch, inspection }: { repo: string; htmlUrl: string; branch: string; inspection: boolean }) {
+  const [state, setState] = useState<DiagramReply | null>(null);
+  const [drawing, setDrawing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setState(null);
+    setError(null);
+    fetch(`/api/diagram?repo=${encodeURIComponent(repo)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: DiagramReply | null) => live && setState(j))
+      .catch(() => live && setState(null));
+    return () => {
+      live = false;
+    };
+  }, [repo]);
+
+  async function draw() {
+    setDrawing(true);
+    setError(null);
+    try {
+      const r = await fetch("/api/diagram", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repo }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) setState({ diagram: j.diagram, canDraw: true });
+      else setError(j.error ?? "The diagram couldn't be drawn this time. Try again later.");
+    } catch {
+      setError("Couldn't reach gitmanual. Check your connection and try again.");
+    } finally {
+      setDrawing(false);
+    }
+  }
+
   if (!state) return null;
   const name = repo.split("/")[1];
-  const arch = state.inspection?.architecture;
-  const has = state.pro || Boolean(state.bought);
-  if (has && arch && arch.parts.length >= 2)
+  const arch = state.diagram?.architecture;
+  const url = (path: string) => partUrl(htmlUrl, branch, path);
+  if (arch && arch.parts.length >= 2)
     return (
       <section className="man-arch" aria-labelledby="man-arch-h">
         <div className="man-arch-head">
-          <h2 id="man-arch-h">How it fits together</h2>
-          <Link href={`/${repo}/inspection`} className="man-arch-link">
-            Full Deep Inspection →
-          </Link>
+          <h2 id="man-arch-h">How {name} fits together</h2>
+          <div className="man-arch-actions">
+            <CopyButton text={toMermaid(arch, url)} className="btn btn-sm" label="Copy as Mermaid" />
+            {inspection && (
+              <Link href={`/${repo}/inspection`} className="man-arch-link">
+                Full Deep Inspection →
+              </Link>
+            )}
+          </div>
         </div>
         <p className="note">{arch.summary}</p>
-        <ArchitectureDiagram report={state.inspection!} />
+        <ArchitectureDiagram architecture={arch} fileUrl={url} />
+        <p className="man-arch-foot">
+          Drawn by AI from {name}&apos;s files; every path is checked to exist. Click a part to open its code.
+          {inspection && " Deep Inspection adds what to know before you install: license, security and setup checks."}
+        </p>
       </section>
     );
+  // Drawn before with no separate parts (a library), or drawing is off: nothing to show.
+  if (state.diagram || !state.canDraw) return null;
   return (
-    <section className="man-arch locked" aria-labelledby="man-arch-h">
-      <div className="man-arch-sketch" aria-hidden="true">
-        <svg viewBox="0 0 640 170" width="100%">
-          {[[20, 60], [240, 20], [240, 100], [460, 60]].map(([x, y]) => (
-            <rect key={`${x}-${y}`} x={x} y={y} width={160} height={52} rx={12} />
-          ))}
-          <path d="M180 86 C210 86 210 46 240 46 M180 86 C210 86 210 126 240 126 M400 46 C430 46 430 86 460 86 M400 126 C430 126 430 86 460 86" />
-        </svg>
-      </div>
-      <div className="man-arch-lock">
-        <h2 id="man-arch-h">See how {name} fits together</h2>
-        <p>A diagram of its parts (app, server, database, outside services) and how they talk to each other, from its own files.</p>
-        {/* Signed out: sign in first (it comes back here), then this repo once or Pro, as on the PDF and Deep Inspection. */}
-        {has ? (
-          <Link className="btn" href={`/${repo}/inspection`}>
-            Inspect this repo
-          </Link>
-        ) : state.signedIn ? (
-          <UnlockChoice repo={repo} back={`/${repo}/inspection`} prices={null} compact />
+    <section className="man-arch man-arch-empty" aria-labelledby="man-arch-h">
+      <h2 id="man-arch-h">How {name} fits together</h2>
+      <p>A diagram of its parts (app, server, database, outside services) and how they talk to each other, drawn from its files. Made once, then saved for everyone.</p>
+      <button type="button" className="btn btn-sm btn-go" onClick={draw} disabled={drawing}>
+        {drawing ? (
+          <>
+            <span className="spinner" /> Reading the files…
+          </>
         ) : (
-          <a className="btn" href={`/api/github/connect?signin=1&back=${encodeURIComponent(`/${repo}#man-arch-h`)}`}>
-            <GitHubMark /> Sign in to see it
-          </a>
+          "Draw the diagram"
         )}
-      </div>
+      </button>
+      {error && (
+        <p className="man-arch-error" role="alert">
+          {error}
+        </p>
+      )}
     </section>
   );
 }

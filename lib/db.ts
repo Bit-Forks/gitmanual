@@ -1,6 +1,7 @@
 import { createClient, type Client } from "@libsql/client";
 import { FACETS_VERSION, facetsOf } from "./facets";
 import { notifyDbTrouble } from "./notify";
+import type { Architecture } from "./inspection/types";
 
 // Turso in production (TURSO_DATABASE_URL + TURSO_AUTH_TOKEN); a local SQLite file in development.
 // Without either (e.g. a Vercel deploy with no database yet) everything still works, just uncached.
@@ -165,6 +166,12 @@ const SCHEMA = `
     model TEXT NOT NULL,
     created_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS diagrams (
+    key TEXT PRIMARY KEY,           -- lower-case owner/repo
+    data TEXT,                      -- JSON Architecture; NULL when Claude found no separate parts (a library)
+    model TEXT NOT NULL,
+    made_at INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS interest (
     feature TEXT NOT NULL,          -- a feature not built yet, e.g. "pdf", whose button only says "coming soon"
     day TEXT NOT NULL,              -- UTC date, YYYY-MM-DD
@@ -258,7 +265,7 @@ const store = globalThis as typeof globalThis & { gitmanualDb?: Promise<Client |
 
 const DB_TIMEOUT_MS = 15_000;
 // Bump when SCHEMA, the added columns or the indexes below change, so the next start runs the setup once.
-const SCHEMA_VERSION = 16; // 2: purchases, 3: problems, 4: problems.page, 5: problems.mode and name (the contact form), 6: cleanup indexes, no repos_stars, 7: fb_posts_list, 8: email_log, 9: health_marks, 10: repo_gone, 11: repo_summaries, 12: site_settings, 13: sponsors, 14: repo_daily and view_seen (real views), 15: problem_checks, 16: sponsors.views and share
+const SCHEMA_VERSION = 17; // 2: purchases, 3: problems, 4: problems.page, 5: problems.mode and name (the contact form), 6: cleanup indexes, no repos_stars, 7: fb_posts_list, 8: email_log, 9: health_marks, 10: repo_gone, 11: repo_summaries, 12: site_settings, 13: sponsors, 14: repo_daily and view_seen (real views), 15: problem_checks, 16: sponsors.views and share, 17: diagrams
 
 function db(): Promise<Client | null> {
   store.gitmanualDb ??= (async () => {
@@ -528,6 +535,25 @@ export function saveSummary(key: string, hash: string, summary: RepoSummary, mod
       sql: `INSERT INTO repo_summaries (key, readme_hash, data, model, created_at) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT (key) DO UPDATE SET readme_hash = excluded.readme_hash, data = excluded.data, model = excluded.model, created_at = excluded.created_at`,
       args: [baseKey(key), hash, JSON.stringify(summary), model, Date.now()],
+    });
+  });
+}
+
+// ---- Free "How it fits together" diagrams (lib/diagram.ts), one per repo ----
+// undefined: none made yet; null: made, and there were no separate parts to draw.
+export function getDiagram(key: string): Promise<{ architecture: Architecture | null; madeAt: number } | undefined> {
+  return safely(undefined, async (c) => {
+    const r = (await c.execute({ sql: "SELECT data, made_at FROM diagrams WHERE key = ?", args: [baseKey(key)] })).rows[0];
+    return r ? { architecture: r.data == null ? null : (JSON.parse(String(r.data)) as Architecture), madeAt: Number(r.made_at) } : undefined;
+  });
+}
+
+export function saveDiagram(key: string, architecture: Architecture | null, model: string): Promise<void> {
+  return safely(undefined, async (c) => {
+    await c.execute({
+      sql: `INSERT INTO diagrams (key, data, model, made_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT (key) DO UPDATE SET data = excluded.data, model = excluded.model, made_at = excluded.made_at`,
+      args: [baseKey(key), architecture ? JSON.stringify(architecture) : null, model, Date.now()],
     });
   });
 }

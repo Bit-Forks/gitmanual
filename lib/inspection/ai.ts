@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
+import { checkArchitecture } from "../architecture";
 import type { Usage } from "../budget";
 import type { Facts } from "./collect";
 import type { Architecture, Decision, Finding, HeadlineId, ProjectKind } from "./types";
@@ -199,20 +200,8 @@ export async function aiReview(
     });
   });
 
-  // Architecture: only paths that exist.
-  const exists = new Set(paths);
-  const dirs = new Set(paths.flatMap((p) => p.split("/").slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join("/"))));
-  const architecture =
-    out.architecture && out.architecture.parts.length
-      ? {
-          summary: out.architecture.summary.slice(0, 400),
-          parts: out.architecture.parts
-            .slice(0, 8)
-            .map((p) => ({ name: p.name.slice(0, 40), role: p.role.slice(0, 200), paths: p.paths.slice(0, 3).map((x) => x.replace(/^\.?\//, "").replace(/\/$/, "")).filter((x) => exists.has(x) || dirs.has(x)) }))
-            .filter((p) => p.paths.length),
-          links: [] as { from: string; to: string; label: string }[],
-        }
-      : null;
+  // Architecture: only paths that exist, and links between the parts kept (lib/architecture.ts).
+  const architecture = checkArchitecture(out.architecture, paths);
   // Disputes of rule findings, kept only with quotes found in the files, like added findings.
   const disputes: Dispute[] = [];
   for (const d of (out.disputes ?? []).slice(0, 4)) {
@@ -227,18 +216,10 @@ export async function aiReview(
       evidence: where.map((w) => ({ label: w!, url: link(w!), path: w! })),
     });
   }
-  // Links only between parts that survived the path check.
-  if (architecture && out.architecture) {
-    const names = new Set(architecture.parts.map((p) => p.name));
-    architecture.links = (out.architecture.links ?? [])
-      .map((l) => ({ from: l.from.slice(0, 40), to: l.to.slice(0, 40), label: l.label.slice(0, 30) }))
-      .filter((l, i, all) => names.has(l.from) && names.has(l.to) && l.from !== l.to && all.findIndex((o) => o.from === l.from && o.to === l.to) === i)
-      .slice(0, 14);
-  }
   const cut = (xs: string[], n: number) => xs.map((x) => x.slice(0, 240)).slice(0, n);
   return {
     decision: { does: out.does.slice(0, 500), needs: cut(out.needs, 8), blockers: cut(out.blockers, 6), first: cut(out.first, 5), business: out.business.slice(0, 500) },
-    architecture: architecture && architecture.parts.length ? architecture : null,
+    architecture,
     findings: kept,
     disputes,
     usage: res.usage,

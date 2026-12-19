@@ -22,6 +22,8 @@ const RULES = {
   newsletter: { visitor: [5, HOUR], site: [300, HOUR], message: "That's a lot of sign-ups for one hour; try again in a little while." },
   save: { visitor: [200, HOUR], message: "That's a lot of changes to your saved list for one hour; try again later." },
   problem: { visitor: [8, HOUR], site: [300, HOUR], message: "Thanks! That's a lot of messages for one hour; try again in a little while." },
+  // New "How it fits together" diagrams (lib/diagram.ts). Saved ones are never counted.
+  diagram: { visitor: [12, HOUR], site: [300, HOUR], message: "You've drawn a lot of new diagrams in the last hour. Saved ones still show; new ones can be drawn again in a little while." },
   // The JSON API and MCP server (lib/apikeys.ts). Every request counts toward the first pair; repos read from GitHub
   // for the first time also count toward the second. Answers served from the shared cache never reach the server.
   apiAnonCalls: {

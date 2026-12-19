@@ -51,6 +51,9 @@ export const POOLS = {
   // "Check" on /admin/problems (lib/triage.ts): one Haiku diagnosis and reply draft per click, by an admin. About
   // $0.002 each at most.
   triage: { answersPerDay: 300, inProgress: 3, dailyUsd: 1 },
+  // Free "How it fits together" diagrams on manuals (lib/diagram.ts): one Haiku drawing per repo, made the first time
+  // someone asks and saved for everyone, for the whole site (account "site"). About $0.002 each, at most ~$0.01.
+  diagram: { answersPerDay: 1500, inProgress: 4, dailyUsd: 2 },
 } satisfies Record<string, Pool>;
 
 export type PoolName = keyof typeof POOLS;

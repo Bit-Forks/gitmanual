@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ARCH_NOTE, BUCKETS, GRADE_LABEL, KIND_LABEL, LEVEL_LABEL, ORDER, SECTION_LABEL, STATUS_LABEL, bucketOf, counted, coverageLines, fixFirst, limited, rankOf, setupFindings, strengths, triage, verdict, vulnNote, vulnPackages, vulnRows, type Bucket, type Teaser } from "@/lib/inspection/labels";
 import { toMarkdown } from "@/lib/inspection/markdown";
 import type { Answer, Audience, Finding, GradeId, Inspection, Level, SectionId, StepPhase } from "@/lib/inspection/types";
+import { partUrl } from "@/lib/architecture";
 import { ArchitectureDiagram, ContinuityBars, ReleaseTimeline, RepliesChart, StarHistory } from "./inspection-charts";
 import { SevIcon } from "./sev-icon";
 import { PaymentPending, REPO_PRICE, UnlockChoice } from "./buy-repo";
@@ -501,7 +502,7 @@ function ArchitectureCard({ report }: { report: Inspection }) {
       <p className="insp-lede">
         {a.summary} <span className="insp-kind">{ARCH_NOTE}</span>
       </p>
-      <ArchitectureDiagram report={report} />
+      <ArchitectureDiagram architecture={a} fileUrl={(x) => partUrl(report.facts.repo.htmlUrl, at, x)} />
       <ul className="insp-arch">
         {a.parts.map((p) => (
           <li key={p.name}>

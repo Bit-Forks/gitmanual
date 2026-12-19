@@ -2001,6 +2001,8 @@ a.insp-ev:hover { color: var(--ink); }
 .ich-part:hover rect, .ich-part:focus-visible rect { fill: color-mix(in srgb, var(--sky) 35%, var(--sheet)); }
 .ich-part:focus-visible rect { stroke: var(--wrench-2); stroke-width: 2.5; }
 .ich-part.dim, .ich-link.dim { opacity: 0.25; }
+.ich-part.linked { cursor: pointer; }
+.ich-part.linked:hover .ich-part-path { fill: var(--wrench-2); text-decoration: underline; }
 .ich-link path { stroke: var(--line-strong); }
 .ich-link.hot path { stroke: var(--ink); }
 .ich-link rect { fill: var(--paper); stroke: var(--line); }
@@ -2111,16 +2113,12 @@ a.insp-ev:hover { color: var(--ink); }
 .man-arch > .note { margin: 6px 0 12px; max-width: 70ch; }
 .man-arch-link { font: var(--ui); color: var(--wrench-2); text-decoration: none; }
 .man-arch-link:hover { text-decoration: underline; }
-.man-arch.locked { position: relative; display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--sheet); }
-.man-arch-sketch { grid-area: 1 / 1; padding: 22px; filter: blur(1.5px); opacity: 0.9; }
-.man-arch-sketch rect { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; }
-.man-arch-sketch path { fill: none; stroke: var(--pencil); stroke-width: 1.5; }
-.man-arch-lock { grid-area: 1 / 1; z-index: 1; display: grid; justify-items: start; align-content: center; gap: 8px; padding: 22px 26px; background: linear-gradient(90deg, var(--sheet) 0 45%, color-mix(in srgb, var(--sheet) 40%, transparent)); }
-.man-arch-lock h2 { font-size: var(--fs-title); }
-.man-arch-lock p { margin: 0; max-width: 42ch; color: var(--pencil); font-size: var(--fs-small); }
-@media (max-width: 640px) {
-  .man-arch-lock { background: color-mix(in srgb, var(--sheet) 82%, transparent); }
-}
+.man-arch-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.man-arch-foot { margin: 10px 0 0; color: var(--pencil); font-size: var(--fs-meta); max-width: 80ch; }
+/* Not drawn yet: one plain box with the button that draws it. */
+.man-arch-empty { display: grid; justify-items: start; gap: 8px; padding: 20px 22px; border: 1.5px dashed var(--line-strong); border-radius: 16px; background: var(--sheet); }
+.man-arch-empty p { margin: 0; max-width: 62ch; color: var(--pencil); font-size: var(--fs-small); }
+.man-arch-error { color: var(--no); font-weight: 600; }
 
 /* The Deep Inspection preview beside the manual (Pro, with a saved report). */
 .insp-preview { display: grid; gap: 10px; padding: 16px; border: 1.5px solid var(--ink); border-radius: 16px; background: var(--sheet); box-shadow: 4px 4px 0 var(--ink); }
