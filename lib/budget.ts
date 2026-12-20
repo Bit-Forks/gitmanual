@@ -302,3 +302,34 @@ export async function guideStats(days = 14, now = Date.now()): Promise<{ day: st
     return rows.map((r) => ({ day: String(r.day), guides: Number(r.guides), people: Number(r.people), spent: Number(r.spent ?? 0) / 1e6 }));
   });
 }
+
+// For the admin page: free "How it fits together" diagrams drawn per day (lib/diagram.ts) and what they cost, how many
+// are saved (and how many of those had no separate parts to draw), and the latest ones. Only read on the admin page.
+export type DiagramStats = {
+  days: { day: string; drawn: number; spent: number }[];
+  saved: number;
+  empty: number;
+  recent: { repo: string; madeAt: number; parts: number }[];
+  limits: { perDay: number; dailyUsd: number };
+};
+export async function diagramStats(days = 14, now = Date.now()): Promise<DiagramStats> {
+  const since = utcDay(now - (days - 1) * DAY);
+  return strictly(async (c) => {
+    const [perDay, totals, recent] = await Promise.all([
+      c.execute({
+        sql: `SELECT day, COUNT(*) AS drawn, SUM(CASE WHEN status = 'settled' THEN cost ELSE reserved END) AS spent
+              FROM chat_spend WHERE pool = 'diagram' AND day >= ? GROUP BY day ORDER BY day DESC`,
+        args: [since],
+      }),
+      c.execute("SELECT COUNT(*) AS saved, SUM(CASE WHEN data IS NULL THEN 1 ELSE 0 END) AS empty FROM diagrams"),
+      c.execute("SELECT key, made_at, json_array_length(data, '$.parts') AS parts FROM diagrams ORDER BY made_at DESC LIMIT 10"),
+    ]);
+    return {
+      days: perDay.rows.map((r) => ({ day: String(r.day), drawn: Number(r.drawn), spent: Number(r.spent ?? 0) / 1e6 })),
+      saved: Number(totals.rows[0]?.saved ?? 0),
+      empty: Number(totals.rows[0]?.empty ?? 0),
+      recent: recent.rows.map((r) => ({ repo: String(r.key), madeAt: Number(r.made_at), parts: Number(r.parts ?? 0) })),
+      limits: { perDay: POOLS.diagram.answersPerDay, dailyUsd: POOLS.diagram.dailyUsd },
+    };
+  });
+}

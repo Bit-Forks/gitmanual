@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { chatStats, guideStats } from "@/lib/budget";
+import { chatStats, diagramStats, guideStats } from "@/lib/budget";
 import { interestStats, saveStats } from "@/lib/db";
 import { isAdmin, viewer } from "@/lib/viewer";
 
@@ -27,10 +27,10 @@ export async function GET() {
       interestStats("inspection"),
       saveStats(),
     ]);
-    const guides = await guideStats();
+    const [guides, diagrams] = await Promise.all([guideStats(), diagramStats().catch(() => null)]);
     const ids = [...new Set(stats.atLimit.map((a) => a.account))].slice(0, 30);
     const logins = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await login(id)] as const)));
-    return NextResponse.json({ ...stats, logins, pdfInterest, inspectionInterest, downloads: { md: mdDownloads.total, pdf: pdfDownloads.total }, teamWaitlist: team.total, guides, saves }, { headers: NO_STORE });
+    return NextResponse.json({ ...stats, logins, pdfInterest, inspectionInterest, downloads: { md: mdDownloads.total, pdf: pdfDownloads.total }, teamWaitlist: team.total, guides, diagrams, saves }, { headers: NO_STORE });
   } catch {
     return NextResponse.json({ error: "The database isn't reachable right now." }, { status: 503, headers: NO_STORE });
   }

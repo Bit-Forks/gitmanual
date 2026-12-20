@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ChatStats } from "@/lib/budget";
+import type { ChatStats, DiagramStats } from "@/lib/budget";
 import type { InterestStats, SaveStats } from "@/lib/db";
 
-type Stats = ChatStats & { logins: Record<string, string | null>; pdfInterest: InterestStats; inspectionInterest?: InterestStats; downloads: { md: number; pdf: number }; teamWaitlist: number; saves?: SaveStats; guides: { day: string; guides: number; people: number; spent: number }[] };
+type Stats = ChatStats & { logins: Record<string, string | null>; pdfInterest: InterestStats; inspectionInterest?: InterestStats; downloads: { md: number; pdf: number }; teamWaitlist: number; saves?: SaveStats; guides: { day: string; guides: number; people: number; spent: number }[]; diagrams?: DiagramStats | null };
 
 const usd = (n: number, digits = 2) => `$${n.toFixed(digits)}`;
 const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
@@ -77,6 +77,8 @@ export function ChatAdmin() {
           </table>
         </div>
       )}
+
+      {stats.diagrams && <DiagramsCard d={stats.diagrams} />}
 
       <h2>Demand: PDF manual</h2>
       <p>
@@ -242,6 +244,56 @@ export function ChatAdmin() {
         </div>
       ) : (
         <p>Nobody yet. This is the number to watch before adding a paid plan.</p>
+      )}
+    </>
+  );
+}
+
+// Free "How it fits together" diagrams on manuals (lib/diagram.ts): drawn once per repo on Haiku, then saved.
+function DiagramsCard({ d }: { d: DiagramStats }) {
+  const today = d.days[0]?.day === new Date().toISOString().slice(0, 10) ? d.days[0] : null;
+  return (
+    <>
+      <h2>Diagrams</h2>
+      <p>
+        &ldquo;How it fits together&rdquo; on manuals, drawn on Haiku the first time someone asks, then saved for everyone (repos with a Deep
+        Inspection use its diagram and aren&apos;t counted). Saved: <strong>{d.saved.toLocaleString()}</strong>
+        {d.empty > 0 && <> ({d.empty.toLocaleString()} with no separate parts to draw)</>}. Last 14 days:{" "}
+        <strong>{d.days.reduce((n, x) => n + x.drawn, 0).toLocaleString()}</strong> drawn, <strong>{usd(d.days.reduce((n, x) => n + x.spent, 0), 3)}</strong>.
+        Today: {today ? `${today.drawn} drawn, ${usd(today.spent, 3)} of ${usd(d.limits.dailyUsd)}` : "nothing yet"}.
+      </p>
+      {d.days.length > 0 && (
+        <div className="doc-table-wrap">
+          <table className="doc-table">
+            <thead>
+              <tr>
+                <th scope="col">Day</th>
+                <th scope="col">Drawn</th>
+                <th scope="col">Spent</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.days.map((x) => (
+                <tr key={x.day}>
+                  <th scope="row">{day(x.day)}</th>
+                  <td className="num">{x.drawn}</td>
+                  <td className="num">{usd(x.spent, 3)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {d.recent.length > 0 && (
+        <p>
+          Latest:{" "}
+          {d.recent.map((r, i) => (
+            <span key={r.repo}>
+              {i > 0 && ", "}
+              <a href={`/${r.repo}#man-arch-h`}>{r.repo}</a> ({r.parts ? `${r.parts} parts` : "no parts"})
+            </span>
+          ))}
+        </p>
       )}
     </>
   );
