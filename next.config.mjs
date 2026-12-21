@@ -51,8 +51,15 @@ const nextConfig = {
     "/api/download": ["./node_modules/@fontsource/{bricolage-grotesque,geist-sans,geist-mono}/files/*-latin-{400,600,700,800}-normal.woff"],
   },
   // Old links used /?url=<GitHub link>; /go turns them into the repo's page (the query string comes along).
+  // /extension and /chrome-extension: short links to the Chrome extension, for posts and the README. Not permanent, so
+  // the target can change later (another store, a landing page) without browsers holding on to the old one.
   async redirects() {
-    return [{ source: "/", has: [{ type: "query", key: "url" }], destination: "/go", permanent: false }];
+    const chromeExtension = "https://chromewebstore.google.com/detail/gitmanual-setup-manual-fo/pligngoaodepejbdcdanjakbnejbmdkn";
+    return [
+      { source: "/", has: [{ type: "query", key: "url" }], destination: "/go", permanent: false },
+      { source: "/extension", destination: chromeExtension, permanent: false },
+      { source: "/chrome-extension", destination: chromeExtension, permanent: false },
+    ];
   },
 };
 export default nextConfig;
