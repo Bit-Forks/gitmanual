@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://gitmanual.com">Website</a> ·
   <a href="#try-it-yourself">Try it</a> ·
-  <a href="#browser-extension">Chrome extension</a> ·
+  <a href="#free-chrome-extension">Chrome extension</a> ·
   <a href="docs/self-hosting.md">Self-hosting</a>
 </p>
 
@@ -65,12 +65,15 @@ GitManual answers those questions **before you clone anything**, and gives you s
 - **Setup script:** the same steps as one `setup.sh` or `setup.ps1`. It stops at the first error and skips what's already installed.
 - **Ask about this repo:** answers to setup questions from the repo's own files.
 - **Before you start:** the license, maintenance activity, and how widely it's used.
+- **How it fits together:** a diagram of the app's parts and what happens when you use it, each part linked to its code.
+
+<a href="https://gitmanual.com/mastodon/mastodon#diagram"><img src="docs/diagram.png" alt="How Mastodon fits together: the web page and command line tool, the web server, live updates and background jobs, and the database and Redis cache, with numbered lines for what happens when you open your timeline or post" /></a>
 
 Explore [the shelf](https://gitmanual.com/shelf) to discover public repositories people are setting up, or browse [lists](https://gitmanual.com/lists) by operating system and use case, like self-hosted apps or AI tools that run on Windows.
 
-## Browser extension
+## Free Chrome extension
 
-**Setup manual** and **Ask AI** buttons on every GitHub repo, next to Star and Fork. [Add it to Chrome](https://chromewebstore.google.com/detail/gitmanual-setup-manual-fo/pligngoaodepejbdcdanjakbnejbmdkn) (works in Edge and Brave too).
+**Setup manual**, **Ask AI** and **Diagram** buttons on every GitHub repo, next to Star and Fork. [Add it to Chrome](https://chromewebstore.google.com/detail/gitmanual-setup-manual-fo/pligngoaodepejbdcdanjakbnejbmdkn) (works in Edge and Brave too).
 
 <a href="https://chromewebstore.google.com/detail/gitmanual-setup-manual-fo/pligngoaodepejbdcdanjakbnejbmdkn"><img src="docs/extension-demo.gif" alt="Clicking Ask AI on a GitHub repo opens a side panel, where GitManual AI Agent explains how to install the repo on macOS and flags a risky command" /></a>
 
