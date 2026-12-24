@@ -2,6 +2,8 @@
 // open in the current tab, on the same endpoint, limits and checks (gitmanual.com/api/chat). The repo's name comes
 // from the content script on that tab; nothing is read from other sites. Answers are built as DOM nodes from text,
 // never as HTML, so nothing an answer contains can run here.
+// Its second view, "Diagram", is the site's free "How it fits together" (lib/diagram.ts, /api/diagram) for the same
+// repo: the parts by layer, each a link to its code on GitHub, the links between them, and Copy as Mermaid.
 const SITE = "https://gitmanual.com";
 const DAILY = 10; // lib/budget.ts, user pool
 const CONVERSATION_MS = 60 * 60 * 1000; // CHAT.conversationMs in lib/chat.ts
@@ -16,6 +18,7 @@ let repo = null;
 let busy = false;
 let question = "";
 let os = detectOS();
+let view = "ask"; // "ask" | "diagram"
 // One chat per repo, so switching tabs and back keeps each: { turns, conversation, ended }.
 const chats = new Map();
 
@@ -182,6 +185,22 @@ function scheduleRender() {
 }
 
 function render() {
+  const onAsk = view === "ask";
+  $("title").textContent = onAsk ? "Ask about this repo" : "How it fits together";
+  $("tab-ask").setAttribute("aria-selected", String(onAsk));
+  $("tab-diagram").setAttribute("aria-selected", String(!onAsk));
+  log.hidden = !onAsk;
+  foot.hidden = !onAsk;
+  $("diagram").hidden = onAsk;
+  $("os").hidden = !onAsk;
+  if (!onAsk) {
+    $("repo").textContent = repo ?? "No repo open";
+    $("repo").title = repo ?? "";
+    $("left").hidden = true;
+    $("new-chat").hidden = true;
+    if (repo) loadDiagram(repo);
+    return renderDiagram();
+  }
   $("repo").textContent = repo ?? "No repo open";
   $("repo").title = repo ?? "";
   $("os").value = os;
@@ -471,6 +490,192 @@ function links() {
   );
 }
 
+// ---- Diagram ("How it fits together")
+
+// The same layers as the site (lib/architecture.ts LAYERS and layerOf): keep the two in step.
+const LAYERS = [
+  { name: "What people use", re: /front|web ?(ui|app|client)|\bui\b|client|browser|mobile|desktop|cli\b|command|extension|dashboard|website|editor|app shell/i },
+  { name: "What runs it", re: /api|backend|server|service|worker|queue|job|schedul|gateway|bot|engine|core|runtime|plugin|node|pipeline|realtime|streaming/i },
+  { name: "Where data lives", re: /database|\bdb\b|postgres|mysql|sqlite|mongo|redis|cache|storage|s3|search|index|vector|file ?system|blob/i },
+  { name: "Outside services", re: /external|third|provider|openai|anthropic|stripe|email|smtp|oauth|\bllm\b|ai model|cloud|webhook|github|google/i },
+];
+const KIND_LAYER = { app: 0, cli: 0, server: 1, worker: 1, data: 2, outside: 3 };
+function layerOf(p) {
+  if (p.kind in KIND_LAYER) return KIND_LAYER[p.kind];
+  for (const t of [p.name, `${p.name} ${p.role}`]) {
+    const hit = [2, 3, 0, 1].find((i) => LAYERS[i].re.test(t));
+    if (hit !== undefined) return hit;
+  }
+  return 1;
+}
+const codeUrl = (r, path) => `https://github.com/${r}/blob/HEAD/${path.split("/").map(encodeURIComponent).join("/")}`;
+
+// The site's "Copy as Mermaid" (lib/architecture.ts toMermaid), with links to the code.
+function toMermaid(a, r) {
+  const safe = (s) => s.replace(/"/g, "#quot;").replace(/[<>]/g, "").replace(/[\r\n]+/g, " ");
+  const id = new Map(a.parts.map((p, i) => [p.name, `p${i + 1}`]));
+  const lines = ["flowchart LR"];
+  for (const l of [...new Set(a.parts.map(layerOf))].sort((x, y) => x - y)) {
+    lines.push(`  subgraph L${l + 1}["${LAYERS[l].name}"]`);
+    for (const p of a.parts.filter((x) => layerOf(x) === l)) lines.push(`    ${id.get(p.name)}["${safe(p.name)}"]`);
+    lines.push("  end");
+  }
+  // A link a step travels along carries the step's number, as in the drawing.
+  const stepNo = (k) => (a.steps ?? []).findIndex((s) => s.from === k.from && s.to === k.to) + 1;
+  for (const k of a.links ?? []) {
+    const [f, t] = [id.get(k.from), id.get(k.to)];
+    const n = stepNo(k);
+    const label = [n ? `${n}.` : "", k.label].filter(Boolean).join(" ");
+    if (f && t) lines.push(label ? `  ${f} -->|"${safe(label)}"| ${t}` : `  ${f} --> ${t}`);
+  }
+  for (const p of a.parts) if (p.paths[0]) lines.push(`  click ${id.get(p.name)} "${codeUrl(r, p.paths[0])}" _blank`);
+  return lines.join("\n");
+}
+
+// One per repo: { loading, reply: { diagram, canDraw }, failed, drawing, error }.
+const diagrams = new Map();
+
+async function loadDiagram(r) {
+  if (diagrams.has(r)) return;
+  const d = { loading: true };
+  diagrams.set(r, d);
+  try {
+    const res = await fetch(`${SITE}/api/diagram?repo=${encodeURIComponent(r)}`);
+    if (!res.ok) throw new Error(String(res.status));
+    d.reply = await res.json();
+  } catch {
+    d.failed = true;
+  }
+  d.loading = false;
+  if (r === repo && view === "diagram") renderDiagram();
+  // Drawn the old way (no steps): it shows, and a new drawing replaces it when ready. A failure keeps the old one.
+  if (d.reply?.diagram?.stale && d.reply.canDraw)
+    fetch(`${SITE}/api/diagram`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repo: r }) })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((j) => {
+        if (!j?.diagram?.architecture) return;
+        d.reply = { diagram: j.diagram, canDraw: true };
+        if (r === repo && view === "diagram") renderDiagram();
+      })
+      .catch(() => {});
+}
+
+async function drawDiagram(r) {
+  const d = diagrams.get(r);
+  if (!d || d.drawing) return;
+  d.drawing = true;
+  d.error = null;
+  renderDiagram();
+  try {
+    const res = await fetch(`${SITE}/api/diagram`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repo: r }) });
+    const j = await res.json().catch(() => ({}));
+    if (res.ok) d.reply = { diagram: j.diagram, canDraw: true };
+    else d.error = j.error || "The diagram couldn't be drawn this time. Try again later.";
+  } catch {
+    d.error = "Can't reach gitmanual.com right now. Check your connection and try again.";
+  }
+  d.drawing = false;
+  if (r === repo && view === "diagram") renderDiagram();
+}
+
+function renderDiagram() {
+  const box = $("diagram");
+  box.replaceChildren();
+  if (!repo)
+    return box.append(el("div", { className: "empty" }, el("p", { className: "empty-title" }, "Open a GitHub repo to see how it fits together."), el("p", { className: "note" }, "Go to any public repository on github.com and this panel follows along.")));
+  const d = diagrams.get(repo);
+  if (!d || d.loading) return box.append(el("p", { className: "note" }, el("span", { className: "spinner" })));
+  if (d.failed) {
+    const retry = el("button", { type: "button", className: "btn btn-sm", textContent: "Try again" });
+    retry.onclick = () => (diagrams.delete(repo), loadDiagram(repo), renderDiagram());
+    return box.append(el("p", { className: "note" }, "Can't reach gitmanual.com right now."), retry);
+  }
+  const a = d.reply?.diagram?.architecture;
+  const site = el("a", { href: `${SITE}/${repo}#diagram`, target: "_blank", rel: "noopener" }, "Open on gitmanual ↗");
+  if (a && a.parts.length >= 2) {
+    box.append(el("p", { className: "summary" }, a.summary));
+    // What happens when you use it: the numbered steps, the same as on the site.
+    if (a.steps?.length)
+      box.append(
+        el(
+          "section",
+          { className: "layer" },
+          el("p", { className: "layer-name" }, "What happens when you use it"),
+          el(
+            "ol",
+            { className: "steps" },
+            a.steps.map((s, i) => el("li", {}, el("b", { className: "num" }, String(i + 1)), el("span", {}, s.text))),
+          ),
+        ),
+      );
+    for (const l of [...new Set(a.parts.map(layerOf))].sort((x, y) => x - y))
+      box.append(
+        el(
+          "section",
+          { className: "layer" },
+          el("p", { className: "layer-name" }, LAYERS[l].name),
+          a.parts
+            .filter((p) => layerOf(p) === l)
+            .map((p) =>
+              el(
+                "a",
+                { className: "part", href: p.paths[0] ? codeUrl(repo, p.paths[0]) : `https://github.com/${repo}`, target: "_blank", rel: "noreferrer", title: p.paths[0] ? `Open ${p.paths[0]} on GitHub` : "" },
+                el("strong", {}, p.name),
+                el("span", {}, p.role),
+                p.paths[0] ? el("code", {}, p.paths[0]) : null,
+              ),
+            ),
+        ),
+      );
+    // Each pair once: A → B, or A ↔ B when the files show both ways.
+    const links = (a.links ?? []).filter((k, i, all) => all.findIndex((o) => (o.from === k.from && o.to === k.to) || (o.from === k.to && o.to === k.from)) === i);
+    if (links.length)
+      box.append(
+        el(
+          "section",
+          { className: "layer" },
+          el("p", { className: "layer-name" }, "How they talk"),
+          el(
+            "ul",
+            { className: "talks" },
+            links.map((k) => {
+              const both = (a.links ?? []).some((o) => o.from === k.to && o.to === k.from);
+              return el("li", {}, el("strong", {}, k.from), both ? " ↔ " : " → ", el("strong", {}, k.to), k.label && !both ? el("span", {}, k.label) : null);
+            }),
+          ),
+        ),
+      );
+    const copy = el("button", { type: "button", className: "btn btn-sm", textContent: "Copy as Mermaid" });
+    copy.onclick = async () => {
+      await navigator.clipboard.writeText(toMermaid(a, repo));
+      copy.textContent = "Copied";
+      setTimeout(() => (copy.textContent = "Copy as Mermaid"), 1500);
+    };
+    box.append(el("div", { className: "diagram-bar" }, copy, site), el("p", { className: "note" }, "Drawn by AI from the repo's files; every path is checked to exist. Click a part to open its code."));
+    return;
+  }
+  if (d.reply?.diagram) return box.append(el("p", { className: "note" }, `No separate parts to draw: ${repo} looks like a library or a single program.`), el("p", { className: "links" }, site));
+  if (!d.reply?.canDraw) return box.append(el("p", { className: "note" }, "Diagrams aren't available right now."), el("p", { className: "links" }, site));
+  const draw = el("button", { type: "button", className: "btn btn-go", disabled: Boolean(d.drawing) }, d.drawing ? [el("span", { className: "spinner" }), "Reading the files…"] : "Draw the diagram");
+  draw.onclick = () => drawDiagram(repo);
+  box.append(
+    el(
+      "div",
+      { className: "empty" },
+      el("p", { className: "empty-title" }, "See how ", el("strong", {}, repo), " fits together"),
+      el("p", { className: "note" }, "Its parts (app, server, database, outside services) and how they talk to each other, drawn from its files. Made once, then saved for everyone. Free, no sign-in."),
+      draw,
+      d.error ? el("p", { className: "error" }, d.error) : null,
+    ),
+  );
+}
+
+function setView(v) {
+  if (v !== "ask" && v !== "diagram") return;
+  view = v;
+  render();
+}
+
 // ---- Wiring
 
 $("os").addEventListener("change", (e) => {
@@ -478,6 +683,10 @@ $("os").addEventListener("change", (e) => {
   chrome.storage.local.set({ os });
   render();
 });
+// Picking a view is remembered, so the panel opens where it was left; the buttons on GitHub pick one too.
+$("tab-ask").addEventListener("click", () => chrome.storage.local.set({ view: "ask" }));
+$("tab-diagram").addEventListener("click", () => chrome.storage.local.set({ view: "diagram" }));
+chrome.storage.onChanged.addListener((changes, area) => area === "local" && (changes.view || changes.viewAt) && chrome.storage.local.get("view").then((s) => setView(s.view)));
 $("new-chat").addEventListener("click", () => {
   chats.set(repo, { turns: [], conversation: null, ended: false });
   save(repo);
@@ -497,8 +706,9 @@ chrome.runtime.onMessage.addListener((m, sender) => {
 addEventListener("focus", refreshStatus);
 
 (async () => {
-  const saved = await chrome.storage.local.get("os");
+  const saved = await chrome.storage.local.get(["os", "view"]);
   if (saved.os in OS_LABEL) os = saved.os;
+  if (saved.view === "diagram") view = "diagram";
   repo = await activeRepo();
   render();
   await refreshStatus();

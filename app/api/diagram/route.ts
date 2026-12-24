@@ -8,8 +8,9 @@ import { REMOVED } from "@/lib/pipeline";
 // The free "How it fits together" on manuals (lib/diagram.ts).
 //   GET  ?repo=owner/name → { diagram | null, canDraw } (what's saved; never calls Claude). Shared by everyone, so the
 //        CDN keeps it for a minute.
-//   POST { repo } → { diagram } (draws one when nothing is saved; a saved one is returned as it is). People only:
-//        bots and scripts get a 403, and each visitor and the whole site have an hourly limit.
+//   POST { repo } → { diagram } (draws one when nothing is saved, or when the saved one is stale: drawn before part
+//        kinds and steps; a current one is returned as it is). People only: bots and scripts get a 403, and each
+//        visitor and the whole site have an hourly limit.
 export const maxDuration = 60;
 
 const BOT = /bot|crawl|spider|slurp|preview|fetch|curl|wget|python|headless|facebookexternalhit|embedly|monitor|lighthouse/i;
@@ -36,8 +37,8 @@ export async function POST(req: Request) {
   if (!ref) return NextResponse.json({ error: "Expected { repo }" }, { status: 400, headers: noStore });
   if (await repoHidden(repoKey(ref.owner, ref.repo))) return NextResponse.json({ error: REMOVED }, { status: 404, headers: noStore });
   const saved = await savedDiagram(ref);
-  if (saved) return NextResponse.json({ diagram: saved }, { headers: noStore });
-  if (!canDraw()) return NextResponse.json({ error: "Diagrams aren't available right now." }, { status: 503, headers: noStore });
+  if (saved && !saved.stale) return NextResponse.json({ diagram: saved }, { headers: noStore });
+  if (!canDraw()) return saved ? NextResponse.json({ diagram: saved }, { headers: noStore }) : NextResponse.json({ error: "Diagrams aren't available right now." }, { status: 503, headers: noStore });
   try {
     await limit("diagram", visitor(req.headers));
     return NextResponse.json({ diagram: await drawDiagram(ref) }, { headers: noStore });

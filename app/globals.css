@@ -1979,34 +1979,66 @@ a.insp-ev:hover { color: var(--ink); }
 .insp-advs li small { display: block; }
 
 /* ── Deep Inspection charts (app/inspection-charts.tsx) ──────────────────────────────────────────────────────────── */
-.ich-box, .ich-arch { position: relative; }
-.ich-box svg, .ich-arch svg { display: block; overflow: visible; }
+.ich-box, .dg { position: relative; }
+.ich-box svg { display: block; overflow: visible; }
 .ich-tip { position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 8px)); max-width: 280px; padding: 6px 10px; border: 1px solid var(--ink); border-radius: 8px; background: var(--sheet); box-shadow: 2px 2px 0 var(--ink); font-size: var(--fs-meta); line-height: 1.4; pointer-events: none; white-space: normal; }
 .ich-tip b { font-weight: 700; }
+.ich-tip.below { transform: translate(-50%, 8px); }
 .ich-axis { fill: var(--pencil); font: 500 11px var(--mono); }
 .ich-row-label { fill: var(--ink); font: 600 12.5px var(--sans); }
 .ich-row-sub { fill: var(--pencil); font: 500 11px var(--sans); }
 .ich-gap { fill: var(--ink); font: 600 11.5px var(--sans); }
 .ich-box circle { cursor: default; }
 
-/* Architecture */
-.ich-arch { margin: 0 0 16px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--sheet); }
-.ich-arch > svg { width: 100%; height: auto; }
-.ich-arch-layer { fill: var(--pencil); font: 600 10.5px var(--mono); letter-spacing: 0.08em; }
-.ich-part-name { fill: var(--ink); font: 700 14px var(--display); }
-.ich-part-path { fill: var(--pencil); font: 500 11px var(--mono); }
-.ich-part { cursor: default; outline: none; }
-.ich-part rect { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.5; transition: fill 0.15s, opacity 0.15s; }
-.ich-part, .ich-link { transition: opacity 0.15s; }
-.ich-part:hover rect, .ich-part:focus-visible rect { fill: color-mix(in srgb, var(--sky) 35%, var(--sheet)); }
-.ich-part:focus-visible rect { stroke: var(--wrench-2); stroke-width: 2.5; }
-.ich-part.dim, .ich-link.dim { opacity: 0.25; }
-.ich-part.linked { cursor: pointer; }
-.ich-part.linked:hover .ich-part-path { fill: var(--wrench-2); text-decoration: underline; }
-.ich-link path { stroke: var(--line-strong); }
-.ich-link.hot path { stroke: var(--ink); }
-.ich-link rect { fill: var(--paper); stroke: var(--line); }
-.ich-link-label { fill: var(--pencil); font: 600 10.5px var(--sans); }
+/* How it fits together (ArchitectureDiagram; positions from lib/diagram-layout.ts) */
+.dg { margin: 0 0 16px; padding: 16px 18px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--sheet); }
+.dg-canvas { position: relative; }
+.dg-canvas > svg { position: absolute; inset: 0; overflow: visible; }
+.dg-line { fill: none; stroke: var(--line-strong); stroke-width: 1.75; stroke-dasharray: 5 5; transition: opacity 0.15s, stroke 0.15s; }
+.dg-line.dg-flow { stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
+.dg-line.hot { stroke: var(--wrench-2); stroke-dasharray: none; }
+.dg-line.dim, .dg-card.dim, .dg-num.dim { opacity: 0.25; }
+.dg-card { position: absolute; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 13px; box-shadow: var(--hard); color: var(--ink); text-decoration: none; transition: opacity 0.15s, transform 0.15s var(--ease), box-shadow 0.15s var(--ease); outline: none; }
+.dg-card.dg-l0 { background: #e7efff; }
+.dg-card.dg-l1 { background: #fff0e6; }
+.dg-card.dg-l2 { background: #e3f5ec; }
+.dg-card.dg-l3 { background: #f1eafe; }
+a.dg-card:hover, .dg-card.on, .dg-card:focus-visible { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--wrench); }
+.dg-card:focus-visible { border-color: var(--wrench-2); }
+.dg-icon { flex: none; width: 26px; height: 26px; fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.dg-card > span { min-width: 0; display: grid; gap: 1px; }
+.dg-card b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font: 700 15px/1.25 var(--display); overflow-wrap: anywhere; }
+.dg-role { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: #3d4049; font-size: 12.5px; line-height: 1.35; }
+.dg-num { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; width: 24px; height: 24px; border: 2px solid var(--ink); border-radius: 50%; background: var(--wrench); color: var(--ink); font: 700 12px/1 var(--sans); }
+.dg-on-line { position: absolute; z-index: 1; transform: translate(-50%, -50%); transition: opacity 0.15s; }
+/* Toolbar: zoom, fit, full screen. */
+.dg-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 0 0 12px; }
+.dg-pct { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; border-left: 1.5px solid var(--ink); border-right: 1.5px solid var(--ink); font: 700 13px var(--sans); font-variant-numeric: tabular-nums; }
+.dg-tool { height: 33px; padding: 0 14px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--sheet); color: var(--ink); font: 700 13px var(--sans); cursor: pointer; }
+.dg-tool:hover:not(:disabled), .dg-tool[aria-pressed="true"] { background: #fff0e6; }
+.dg-tool:disabled { color: var(--line-strong); border-color: var(--line-strong); cursor: default; }
+.dg-tool:focus-visible { outline: 2px solid var(--wrench-2); outline-offset: 2px; }
+.dg-full-h { margin: 0 auto 0 0; font: 800 var(--fs-title) var(--display); }
+/* Full screen: over the whole page, the drawing as big as the screen allows, the steps below it. */
+.dg.full { position: fixed; inset: 0; z-index: 1000; margin: 0; padding: 14px 20px 24px; border: 0; border-radius: 0; overflow: auto; overscroll-behavior: contain; }
+.dg.full .dg-view { max-height: calc(100vh - 120px); max-height: calc(100dvh - 120px); }
+.dg-zoom { display: inline-flex; flex: none; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--sheet); overflow: hidden; }
+.dg-zoom button { min-width: 34px; height: 30px; padding: 0 8px; border: 0; background: none; color: var(--ink); font: 700 13px var(--sans); font-variant-numeric: tabular-nums; cursor: pointer; }
+.dg-zoom button:hover:not(:disabled) { background: #fff0e6; }
+.dg-zoom button:disabled { color: var(--line-strong); cursor: default; }
+.dg-zoom button:focus-visible { outline: 2px solid var(--wrench-2); outline-offset: -3px; }
+.dg-view { max-height: 560px; overflow: auto; overscroll-behavior: contain; }
+.dg-view.pan { cursor: grab; border: 1px dashed var(--line); border-radius: 10px; }
+.dg-view.pan:active { cursor: grabbing; }
+.dg-view .dg-canvas { transform-origin: 0 0; }
+/* The bands: what people use, what runs it, data and outside services. Named under their cards. */
+.dg-band { position: absolute; box-sizing: border-box; border: 1.5px dashed var(--line-strong); border-radius: 16px; background: color-mix(in srgb, var(--paper) 70%, transparent); }
+.dg-band span { position: absolute; left: 14px; bottom: 7px; color: var(--pencil); font: 600 11px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.dg-more { margin: 8px 0 0; color: var(--pencil); font-size: var(--fs-meta); }
+.dg-h { margin: 16px 0 8px; font: 800 var(--fs-title) var(--display); }
+.dg-steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: var(--fs-body); line-height: 1.45; }
+.dg-steps li { display: flex; align-items: flex-start; gap: 10px; }
+.dg-talks { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--pencil); font-size: var(--fs-small); }
 
 /* Continuity */
 .ich-cont { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
@@ -2051,7 +2083,7 @@ a.insp-ev:hover { color: var(--ink); }
   .ich-cont li { grid-template-columns: 80px minmax(0, 1fr) 36px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ich-part rect { transition: none; }
+  .dg-card, .dg-line, .dg-on-line { transition: none; }
 }
 
 /* ── Reading the report: section menu, tiles that look clickable, details on request ─────────────────────────────── */

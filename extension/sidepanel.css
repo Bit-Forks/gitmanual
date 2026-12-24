@@ -104,3 +104,29 @@ code { font-family: var(--mono); font-size: 0.88em; background: var(--paper); bo
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* The two views: Ask AI and Diagram ("How it fits together", the site's free diagram). */
+.views { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--line); }
+.views button { padding: 7px 12px; border: 1.5px solid transparent; border-bottom: none; border-radius: 9px 9px 0 0; background: none; color: var(--pencil); font: 600 13px var(--sans); cursor: pointer; }
+.views button[aria-selected="true"] { border-color: var(--ink); background: var(--wrench); color: var(--ink); }
+.views button:hover:not([aria-selected="true"]) { color: var(--ink); }
+.log[hidden], .foot[hidden], .repo-bar select[hidden] { display: none; }
+.diagram .summary { margin: 0; font-size: 13.5px; }
+.layer { display: grid; gap: 7px; }
+.layer-name { margin: 0; font: 600 11px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--pencil); }
+.part { display: grid; gap: 2px; padding: 9px 12px; border: 1.5px solid var(--ink); border-radius: 10px; text-decoration: none; transition: transform 0.15s var(--ease), box-shadow 0.15s var(--ease); }
+.part:hover { transform: translate(-1px, -1px); box-shadow: var(--hard); }
+.part strong { font-size: 14px; }
+.part span { color: var(--pencil); font-size: 12.5px; }
+.part code { justify-self: start; margin-top: 2px; font-size: 11px; }
+.part:hover code { color: var(--wrench-2); }
+.talks { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.talks li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.talks li span { margin-left: 6px; padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 999px; color: var(--pencil); font: 500 11px var(--mono); }
+.diagram-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.diagram-bar a { font-weight: 600; color: var(--wrench-2); text-decoration: none; }
+.diagram-bar a:hover { text-decoration: underline; }
+.diagram .empty { margin-top: 0; justify-items: start; }
+.steps { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
+.steps li { display: flex; align-items: flex-start; gap: 9px; }
+.steps .num { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; box-sizing: border-box; border: 2px solid var(--ink); border-radius: 50%; background: var(--wrench); font: 700 11px var(--sans); }

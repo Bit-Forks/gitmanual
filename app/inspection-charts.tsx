@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LAYERS, layerOf, type Architecture } from "@/lib/architecture";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { layerOf, type Architecture, type PartKind } from "@/lib/architecture";
+import { layoutDiagram, type Box } from "@/lib/diagram-layout";
+
+// Zoom from a little below "fit" (or 40%, whichever is smaller) up to 200%.
+const clampZoom = (z: number, fit: number) => Math.min(2, Math.max(Math.min(0.4, fit * 0.8), z));
 import type { Inspection } from "@/lib/inspection/types";
 
 // Deep Inspection's charts, drawn from data the report already holds. Each one answers a question in the report and
@@ -18,7 +22,7 @@ const span = (days: number) =>
 // It also measures the chart's box, so charts draw at their real width and text stays its real size.
 function useTip(fallback = 640) {
   const box = useRef<HTMLDivElement>(null);
-  const [tip, setTip] = useState<{ x: number; y: number; text: ReactNode } | null>(null);
+  const [tip, setTip] = useState<{ x: number; y: number; below: boolean; text: ReactNode } | null>(null);
   const [width, setWidth] = useState(fallback);
   useEffect(() => {
     const el = box.current;
@@ -27,184 +31,281 @@ function useTip(fallback = 640) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const show = (e: { currentTarget: Element }, text: ReactNode) => {
+  // Above the mark, or below it when there isn't room above (roomAbove: how tall the tip may be, in pixels).
+  const show = (e: { currentTarget: Element }, text: ReactNode, roomAbove = 0) => {
     const r = e.currentTarget.getBoundingClientRect();
     const b = box.current?.getBoundingClientRect();
     if (!b) return;
-    setTip({ x: r.left + r.width / 2 - b.left, y: r.top - b.top, text });
+    const below = r.top - b.top < roomAbove;
+    // Kept inside the chart's box: the tip is at most 280px wide, centred on x.
+    const x = Math.min(Math.max(r.left + r.width / 2 - b.left, 140), Math.max(140, b.width - 140));
+    setTip({ x, y: (below ? r.bottom : r.top) - b.top, below, text });
   };
   const hide = () => setTip(null);
   const node = tip ? (
-    <div className="ich-tip" style={{ left: tip.x, top: tip.y }} role="status">
+    <div className={`ich-tip${tip.below ? " below" : ""}`} style={{ left: tip.x, top: tip.y }} role="status">
       {tip.text}
     </div>
   ) : null;
   return { box, show, hide, node, width };
 }
 
-// ── How it fits together: parts in layers, left to right, with the links Claude found ─────────────────────────────
-// Each part opens its first path on GitHub when fileUrl is given (a new tab); hover or focus lights up its links.
+// ── How it fits together: the parts, laid out along what happens when you use it ─────────────────────────────────
+// lib/diagram-layout.ts decides where everything goes; this draws it. Each part opens its first path on GitHub when
+// fileUrl is given (a new tab); hover or focus lights up what it talks to. Numbered steps run along the lines and are
+// written out underneath; a diagram without steps (older ones, Deep Inspection) lists how the parts talk instead.
+
+const KIND_OF_LAYER: PartKind[] = ["app", "server", "data", "outside"];
+const ICONS: Record<PartKind, ReactNode> = {
+  app: (
+    <>
+      <rect x="1.5" y="3" width="17" height="14" rx="2.5" />
+      <path d="M1.5 7.5h17M4.5 5.2h.01M7 5.2h.01" />
+    </>
+  ),
+  cli: (
+    <>
+      <rect x="1.5" y="2.5" width="17" height="15" rx="2.5" />
+      <path d="M5 7.5l3 2.5-3 2.5M10 13h5" />
+    </>
+  ),
+  server: (
+    <>
+      <circle cx="10" cy="10" r="3" />
+      <path d="M10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18M4.3 4.3l1.8 1.8M13.9 13.9l1.8 1.8M4.3 15.7l1.8-1.8M13.9 6.1l1.8-1.8" />
+    </>
+  ),
+  worker: (
+    <>
+      <path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6" />
+      <path d="M16.8 2.8v3.4h-3.4M10 6.5V10l2.5 1.5" />
+    </>
+  ),
+  data: (
+    <>
+      <ellipse cx="10" cy="4.5" rx="7" ry="2.6" />
+      <path d="M3 4.5v11c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6v-11M3 10c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6" />
+    </>
+  ),
+  outside: <path d="M5.5 15.5h9a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1.2A4.1 4.1 0 0 0 5.5 15.5z" />,
+};
+const CARD_H = 96;
+const TIP_ROOM = 120; // the tip goes below a part with less room than this above it
+const ZOOM_MAX = 2;
+
 export function ArchitectureDiagram({ architecture: a, fileUrl }: { architecture: Architecture; fileUrl?: (path: string) => string }) {
   const tip = useTip(900);
   const [active, setActive] = useState<string | null>(null);
-  const parts = a.parts.map((p) => ({ ...p, layer: layerOf(p) }));
-  const used = [...new Set(parts.map((p) => p.layer))].sort((x, y) => x - y);
-  if (parts.length < 2) return null;
-  const groups = used.map((l) => parts.filter((p) => p.layer === l));
-  const width = tip.width;
-  // Columns when there's room for them; otherwise the layers stack top to bottom, so it always fits the panel.
-  const across = width >= used.length * 170 + (used.length - 1) * 56;
-  // Labelled links need room between the columns for their label, so the gap can grow to fit the longest one.
-  const longest = Math.max(0, ...(a.links ?? []).map((l) => l.label.length));
-  const room = longest ? Math.min(170, longest * 6.6 + 34) : 96;
-  const GAP = across ? Math.min(Math.max(96, room), Math.max(48, (width - used.length * 170) / Math.max(1, used.length - 1))) : 0;
-  const BW = across ? Math.min(220, (width - (used.length - 1) * GAP) / used.length) : 0;
-  const H = 58;
-  const pos = new Map<string, { x: number; y: number; w: number }>();
-  let height = 0;
-  const skips = (a.links ?? []).filter((l) => {
-    const [f, t] = [parts.find((p) => p.name === l.from), parts.find((p) => p.name === l.to)];
-    return across && f && t && Math.abs(used.indexOf(f.layer) - used.indexOf(t.layer)) > 1;
-  });
-  if (across) {
-    const TOP = 30 + skips.length * 20;
-    const tallest = Math.max(...groups.map((g) => g.length));
-    const GY = 18;
-    // Centred when the boxes don't need the whole width.
-    const off = Math.max(0, (width - (used.length * BW + (used.length - 1) * GAP)) / 2);
-    groups.forEach((g, ci) => {
-      const colH = g.length * H + (g.length - 1) * GY;
-      const y0 = TOP + (tallest * H + (tallest - 1) * GY - colH) / 2;
-      g.forEach((p, ri) => pos.set(p.name, { x: r1(off + ci * (BW + GAP)), y: r1(y0 + ri * (H + GY)), w: r1(BW) }));
-    });
-    height = TOP + tallest * H + (tallest - 1) * GY + 8;
-  } else {
-    // Stacked: each layer is a row of boxes with its label above; rows wrap when a layer has many parts.
-    let y = 0;
-    for (const g of groups) {
-      y += 22;
-      const per = Math.max(1, Math.min(g.length, Math.floor((width + 12) / 150)));
-      const w = (width - (per - 1) * 12) / per;
-      g.forEach((p, i) => pos.set(p.name, { x: r1((i % per) * (w + 12)), y: r1(y + Math.floor(i / per) * (H + 12)), w: r1(w) }));
-      y += Math.ceil(g.length / per) * (H + 12) + 18;
-    }
-    height = y;
-  }
-  const links = (a.links ?? []).filter((l) => pos.has(l.from) && pos.has(l.to));
-  // Drawn once per pair: A→B and B→A become one line with an arrow at each end (both stay in the hover tip).
-  const drawn = links.filter((l, i) => links.findIndex((o) => (o.from === l.to && o.to === l.from) || (o.from === l.from && o.to === l.to)) === i);
-  const twoWay = (l: { from: string; to: string }) => links.some((o) => o.from === l.to && o.to === l.from);
-  const leftmost = Math.min(...[...pos.values()].map((v) => v.x));
-  // Room on the left for a loop round the first column when the boxes start at the very edge.
-  const padL = across && leftmost < 30 && drawn.some((l) => pos.get(l.from)!.x === leftmost && pos.get(l.to)!.x === leftmost) ? 34 : 4;
-  const route = (l: { from: string; to: string }) => {
-    const [f, t] = [pos.get(l.from)!, pos.get(l.to)!];
-    const lane = skips.indexOf(l as never);
-    if (!across) {
-      // Stacked: bottom of one box to the top of the next (or a side loop within a row).
-      const down = t.y > f.y;
-      const [x1, y1, x2, y2] = down ? [f.x + f.w / 2, f.y + H, t.x + t.w / 2, t.y - 3] : [f.x + f.w / 2, f.y, t.x + t.w / 2, t.y + H + 3];
-      const c = (y2 - y1) / 2;
-      return { d: `M${x1} ${y1} C${x1} ${y1 + c}, ${x2} ${y2 - c}, ${x2} ${y2}`, mx: r1((x1 + x2) / 2), my: r1((y1 + y2) / 2) };
-    }
-    if (lane >= 0) {
-      const ly = 22 + lane * 20;
-      const [x1, x2] = [f.x + f.w / 2, t.x + t.w / 2];
-      const dir = x2 > x1 ? 1 : -1;
-      return { d: `M${x1} ${f.y} C${x1} ${ly}, ${x1} ${ly}, ${x1 + 20 * dir} ${ly} L${x2 - 20 * dir} ${ly} C${x2} ${ly}, ${x2} ${ly}, ${x2} ${t.y - 3}`, mx: r1((x1 + x2) / 2), my: ly };
-    }
-    if (f.x === t.x) {
-      // Within one column: a loop round the outside edge (the left one for the first column), clear of the gaps
-      // where the other links' labels sit.
-      const left = f.x === leftmost && used.length > 1;
-      const x = left ? f.x : f.x + f.w;
-      const out = left ? -30 : 30;
-      const [y1, y2] = [f.y + H / 2, t.y + H / 2];
-      return { d: `M${x} ${y1} C${x + out} ${y1}, ${x + out} ${y2}, ${x + (left ? -3 : 3)} ${y2}`, mx: r1(x + out * 0.75), my: r1((y1 + y2) / 2) };
-    }
-    const fwd = t.x > f.x;
-    const [x1, x2] = fwd ? [f.x + f.w, t.x - 3] : [f.x, t.x + t.w + 3];
-    const [y1, y2] = [f.y + H / 2, t.y + H / 2];
-    const c = (x2 - x1) / 2;
-    const k = 0.5; // the label sits in the middle of the gap, clear of both boxes
-    const bez = (p0: number, p1: number, p2: number, p3: number) => (1 - k) ** 3 * p0 + 3 * (1 - k) ** 2 * k * p1 + 3 * (1 - k) * k ** 2 * p2 + k ** 3 * p3;
-    return { d: `M${x1} ${y1} C${x1 + c} ${y1}, ${x2 - c} ${y2}, ${x2} ${y2}`, mx: r1(bez(x1, x1 + c, x2 - c, x2)), my: r1(bez(y1, y1, y2, y2)) };
+  // null: fit the panel. A number: the reader zoomed in or out.
+  const [zoom, setZoom] = useState<number | null>(null);
+  // Full screen: the diagram over the whole page (not the browser's fullscreen, which iPhones don't allow for part
+  // of a page). Esc closes it, and the page behind doesn't scroll.
+  const [full, setFull] = useState(false);
+  const [screenH, setScreenH] = useState(800);
+  useEffect(() => {
+    if (!full) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    const size = () => setScreenH(window.innerHeight);
+    size();
+    setZoom(null);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", key);
+    window.addEventListener("resize", size);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("resize", size);
+      setZoom(null);
+    };
+  }, [full]);
+  const view = useRef<HTMLDivElement>(null);
+  const fitRef = useRef(1);
+  const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
+  // Ctrl or ⌘ + scroll (and a trackpad pinch, which browsers send the same way) zooms the drawing, not the page.
+  useEffect(() => {
+    const el = view.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setZoom((z) => clampZoom((z ?? fitRef.current) * Math.exp(-e.deltaY / 300), fitRef.current));
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
+  if (a.parts.length < 2) return null;
+  // Drawn at a readable size; a bigger drawing is scaled down to fit the panel rather than squeezed.
+  const L = layoutDiagram(a, { width: tip.width, cardH: CARD_H });
+  // Fit the panel's width; full screen fits the whole screen, and may draw a small diagram a little bigger.
+  const fit = full ? Math.min(1.5, tip.width / L.width, (screenH - 120) / L.height) : Math.min(1, tip.width / L.width);
+  fitRef.current = fit;
+  // Full screen on a narrow screen (a phone held upright): start readable and swipe sideways; Fit shows it all.
+  const start = full && fit < 0.6 ? Math.max(fit, Math.min(0.6, (screenH - 120) / L.height)) : fit;
+  const scale = zoom ?? start;
+  const parts = new Map(a.parts.map((p) => [p.name, p]));
+  const steps = a.steps ?? [];
+  const links = a.links ?? [];
+  // Hovering a part lights up its lines and the parts it talks to; the rest fades back.
+  const touches = (l: { from: string; to: string }, n: string) => l.from === n || l.to === n;
+  const near = (n: string) => !active || n === active || links.some((l) => touches(l, active) && touches(l, n));
+  const label = (k: { from: string; to: string; label: string }) => `${k.from} → ${k.to}${k.label ? ` (${k.label})` : ""}`;
+  const by = (f: number) => setZoom(clampZoom(scale * f, fit));
+  // Zoomed in, the drawing can be dragged around; a drag that moved doesn't count as a click on a part.
+  const down = (e: ReactPointerEvent) => {
+    const el = view.current;
+    if (!el || e.pointerType !== "mouse" || e.button !== 0) return;
+    drag.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop, moved: false };
   };
-  const clip = (s: string, w: number, px: number) => {
-    const n = Math.max(6, Math.floor((w - 24) / px));
-    return s.length > n ? `${s.slice(0, n - 1)}…` : s;
+  const move = (e: ReactPointerEvent) => {
+    const d = drag.current;
+    const el = view.current;
+    if (!d || !el) return;
+    const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
+    if (Math.abs(dx) + Math.abs(dy) > 4) d.moved = true;
+    el.scrollLeft = d.left - dx;
+    el.scrollTop = d.top - dy;
   };
-  // Hovering a part lights up its links and the parts it talks to; the rest fades back.
-  const near = (name: string) => !active || name === active || links.some((l) => (l.from === active && l.to === name) || (l.to === active && l.from === name));
+  const up = () => setTimeout(() => (drag.current = null));
+  const pannable = L.width * scale > tip.width + 1 || L.height * scale > (full ? screenH - 120 : 560);
+
+  const card = (b: Box) => {
+    const p = parts.get(b.name)!;
+    const layer = layerOf(p);
+    const href = fileUrl && p.paths[0] ? fileUrl(p.paths[0]) : null;
+    const enter = (e: { currentTarget: Element }) => {
+      setActive(p.name);
+      const out = links.filter((l) => l.from === p.name).map((l) => `${l.to}${l.label ? ` (${l.label})` : ""}`);
+      tip.show(e, <><b>{p.name}</b> {p.role}{out.length ? <><br />Talks to {out.join(", ")}</> : null}</>, TIP_ROOM);
+    };
+    const leave = () => {
+      setActive(null);
+      tip.hide();
+    };
+    const body = (
+      <>
+        <svg className="dg-icon" viewBox="0 0 20 20" aria-hidden="true">
+          {ICONS[p.kind ?? KIND_OF_LAYER[layer]]}
+        </svg>
+        <span>
+          <b>{p.name}</b>
+          <span className="dg-role">{p.role}</span>
+        </span>
+      </>
+    );
+    const props = {
+      className: `dg-card dg-l${layer}${near(p.name) ? "" : " dim"}${active === p.name ? " on" : ""}`,
+      style: { left: b.x, top: b.y, width: b.w, height: b.h },
+      onMouseEnter: enter,
+      onMouseLeave: leave,
+      onFocus: enter,
+      onBlur: leave,
+    };
+    return href ? (
+      <a key={b.name} {...props} href={href} target="_blank" rel="noreferrer" aria-label={`${p.name}: ${p.role}. Open ${p.paths[0]} on GitHub`} onClick={(e) => drag.current?.moved && e.preventDefault()} draggable={false}>
+        {body}
+      </a>
+    ) : (
+      <div key={b.name} {...props} tabIndex={0}>
+        {body}
+      </div>
+    );
+  };
+
   return (
-    <div className="ich-arch" ref={tip.box}>
-      <svg viewBox={`${-padL} -4 ${width + padL + 4} ${height + 8}`} width={width} height={height} role="img" aria-label={`${parts.length} parts${links.length ? ` and ${links.length} links` : ""}: ${parts.map((p) => p.name).join(", ")}`}>
-        <defs>
-          <marker id="ich-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0 0 L10 5 L0 10 z" fill="var(--pencil)" />
-          </marker>
-        </defs>
-        {groups.map((g, gi) => {
-          const first = pos.get(g[0].name)!;
-          return (
-            <text key={used[gi]} x={across ? first.x : 0} y={across ? 10 : first.y - 8} className="ich-arch-layer">
-              {LAYERS[used[gi]].name.toUpperCase()}
-            </text>
-          );
-        })}
-        {drawn.map((l) => {
-          const p = route(l);
-          const on = !active || l.from === active || l.to === active;
-          const inColumn = pos.get(l.from)!.x === pos.get(l.to)!.x;
-          return (
-            <g key={`${l.from}>${l.to}`} className={`ich-link${on ? "" : " dim"}${active && on ? " hot" : ""}`}>
-              <path d={p.d} fill="none" strokeWidth="1.5" markerEnd="url(#ich-arrow)" markerStart={twoWay(l) ? "url(#ich-arrow)" : undefined} />
-              {l.label && across && !inColumn && !twoWay(l) && (
-                <g transform={`translate(${p.mx} ${p.my})`}>
-                  <rect x={-(l.label.length * 3.3 + 7)} y={-9} width={l.label.length * 6.6 + 14} height={18} rx={9} />
-                  <text textAnchor="middle" y={4} className="ich-link-label">
-                    {l.label}
-                  </text>
-                </g>
-              )}
-            </g>
-          );
-        })}
-        {parts.map((p) => {
-          const { x, y, w } = pos.get(p.name)!;
-          const enter = (e: { currentTarget: Element }) => {
-            setActive(p.name);
-            const out = links.filter((l) => l.from === p.name).map((l) => `${l.to}${l.label ? ` (${l.label})` : ""}`);
-            tip.show(e, <><b>{p.name}</b> {p.role}{out.length ? <><br />Talks to {out.join(", ")}</> : null}{fileUrl && p.paths[0] ? <><br />Click to open {p.paths[0]}</> : null}</>);
-          };
-          const leave = () => {
-            setActive(null);
-            tip.hide();
-          };
-          const box = (
-            <>
-              <rect x={x} y={y} width={w} height={H} rx={12} />
-              <text x={x + 12} y={y + 24} className="ich-part-name">
-                {clip(p.name, w, 8.4)}
-              </text>
-              <text x={x + 12} y={y + 43} className="ich-part-path">
-                {clip(p.paths[0] ?? "", w, 6.7)}
-              </text>
-            </>
-          );
-          const cls = `ich-part${near(p.name) ? "" : " dim"}`;
-          const href = fileUrl && p.paths[0] ? fileUrl(p.paths[0]) : null;
-          return href ? (
-            <a key={p.name} href={href} target="_blank" rel="noreferrer" className={`${cls} linked`} aria-label={`${p.name}: open ${p.paths[0]} on GitHub`} onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave}>
-              {box}
-            </a>
-          ) : (
-            <g key={p.name} className={cls} tabIndex={0} onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave}>
-              {box}
-            </g>
-          );
-        })}
-      </svg>
+    <div className={`dg${full ? " full" : ""}`} ref={tip.box} role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? "How it fits together, full screen" : undefined}>
+      <div className="dg-tools">
+        {full && <p className="dg-full-h">How it fits together</p>}
+        <div className="dg-zoom" role="group" aria-label="Zoom the diagram">
+          <button type="button" onClick={() => by(1 / 1.25)} disabled={scale <= clampZoom(0, fit) + 0.001} aria-label="Zoom out">
+            −
+          </button>
+          <span className="dg-pct" aria-live="polite">
+            {Math.round(scale * 100)}%
+          </span>
+          <button type="button" onClick={() => by(1.25)} disabled={scale >= ZOOM_MAX - 0.001} aria-label="Zoom in">
+            +
+          </button>
+        </div>
+        <button type="button" className="dg-tool" onClick={() => setZoom(start === fit ? null : fit)} disabled={Math.abs(scale - fit) < 0.005}>
+          Fit
+        </button>
+        <button type="button" className="dg-tool" onClick={() => setFull(!full)} aria-pressed={full}>
+          {full ? "Close full screen" : "Full screen"}
+        </button>
+      </div>
+      <div
+        className={`dg-view${pannable ? " pan" : ""}`}
+        ref={view}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerLeave={up}
+      >
+        <div style={{ width: L.width * scale, height: L.height * scale }}>
+          <div className="dg-canvas" style={{ width: L.width, height: L.height, transform: `scale(${scale})` }} role="img" aria-label={`${a.parts.length} parts: ${a.parts.map((p) => `${p.name}, ${p.role}`).join("; ")}`}>
+            {L.bands.map((b) => (
+              <div key={b.name} className="dg-band" style={{ left: b.x, top: b.y, width: b.w, height: b.h }} aria-hidden="true">
+                <span>{b.name}</span>
+              </div>
+            ))}
+            <svg width={L.width} height={L.height} aria-hidden="true">
+              <defs>
+                <marker id="dg-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+                  <path d="M0 0 L10 5 L0 10 z" fill="context-stroke" />
+                </marker>
+              </defs>
+              {L.lines.map((l) => {
+                const hot = active && touches(l, active);
+                return (
+                  <path
+                    key={`${l.from}>${l.to}`}
+                    d={l.points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ")}
+                    className={`dg-line${l.step ? " dg-flow" : ""}${active && !hot ? " dim" : ""}${hot ? " hot" : ""}`}
+                    markerEnd="url(#dg-head)"
+                  />
+                );
+              })}
+            </svg>
+            {L.boxes.map(card)}
+            {L.lines
+              .filter((l) => l.badge)
+              .map((l) => (
+                <b key={`n${l.step}`} className={`dg-num dg-on-line${active && !touches(l, active) ? " dim" : ""}`} style={{ left: l.badge![0], top: l.badge![1] }} aria-hidden="true">
+                  {l.step}
+                </b>
+              ))}
+            {L.marks.map((m) => (
+              <b key={`m${m.step}`} className="dg-num dg-on-line" style={{ left: m.x, top: m.y }} aria-hidden="true">
+                {m.step}
+              </b>
+            ))}
+          </div>
+        </div>
+      </div>
+      {fit < 0.75 && zoom === null && !full && <p className="dg-more">Zoomed out to fit. Use + or Full screen to read the parts, then drag to move around.</p>}
+      {steps.length ? (
+        <>
+          <h3 className="dg-h">What happens when you use it</h3>
+          <ol className="dg-steps">
+            {steps.map((s, i) => (
+              <li key={i} onMouseEnter={() => setActive(s.from)} onMouseLeave={() => setActive(null)}>
+                <b className="dg-num">{i + 1}</b>
+                <span>{s.text}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : links.length ? (
+        <>
+          <h3 className="dg-h">How the parts talk</h3>
+          <ul className="dg-talks">
+            {links.slice(0, 10).map((k) => (
+              <li key={`${k.from}>${k.to}`}>{label(k)}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {tip.node}
     </div>
   );

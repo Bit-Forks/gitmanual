@@ -12,11 +12,15 @@ chrome.action.onClicked.addListener((tab) => {
   chrome.tabs.create({ url, index: tab.index + 1 });
 });
 
-// "Ask" on a GitHub page opens the side panel. Opened straight away, while the click still counts as the
+// "Ask AI" on a GitHub page opens the side panel. Opened straight away, while the click still counts as the
 // person's; if the browser won't (no side panel, or it refuses), the chat opens on the repo's page instead.
+// "Diagram" does the same with the panel's diagram view (the panel reads which view from storage), or opens the
+// diagram on the repo's page.
 chrome.runtime.onMessage.addListener((m, sender) => {
-  if (m?.type !== "gitmanual-open-chat" || !sender.tab || !/^[\w.-]+\/[\w.-]+$/.test(m.repo ?? "")) return;
-  const onSite = () => chrome.tabs.create({ url: `${SITE}/${m.repo}#ask`, index: sender.tab.index + 1 });
+  const view = m?.type === "gitmanual-open-chat" ? "ask" : m?.type === "gitmanual-open-diagram" ? "diagram" : null;
+  if (!view || !sender.tab || !/^[\w.-]+\/[\w.-]+$/.test(m.repo ?? "")) return;
+  const onSite = () => chrome.tabs.create({ url: `${SITE}/${m.repo}#${view === "ask" ? "ask" : "diagram"}`, index: sender.tab.index + 1 });
   if (!chrome.sidePanel?.open) return onSite();
+  chrome.storage.local.set({ view, viewAt: Date.now() });
   chrome.sidePanel.open({ windowId: sender.tab.windowId }).catch(onSite);
 });

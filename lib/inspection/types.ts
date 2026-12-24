@@ -99,7 +99,16 @@ export type Decision = {
 };
 
 // The main parts and how they connect, from Claude; every path is checked to exist.
-export type Architecture = { summary: string; parts: { name: string; role: string; paths: string[] }[]; links?: { from: string; to: string; label: string }[] };
+// What a part is, for its icon and colour: what people open (app), commands people type (cli), what runs it (server,
+// worker), where data lives (data), or a service someone else runs (outside). Older diagrams have none.
+export type PartKind = "app" | "cli" | "server" | "worker" | "data" | "outside";
+// steps: "what happens when you use it", in order, each along a link (to is "" for a step inside one part).
+export type Architecture = {
+  summary: string;
+  parts: { name: string; role: string; paths: string[]; kind?: PartKind }[];
+  links?: { from: string; to: string; label: string }[];
+  steps?: { from: string; to: string; text: string }[];
+};
 
 // The documented way to get it running, one step per phase, with the checks that concern each step.
 export type StepPhase = "get" | "install" | "configure" | "services" | "database" | "build" | "run";

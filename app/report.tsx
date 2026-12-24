@@ -830,11 +830,8 @@ function Report({
 
           {!priv && <OsHelp guide={osGuide(result, os)} title={osGuideTitle(meta.fullName, os)} />}
 
-          {/* "Did you get it running?" and "Still stuck?" as one panel: the vote on top, the help for when it didn't work
-              right under it, instead of two cards apart. */}
-          <section className="stuck" aria-label="Did it work?">
-          {!priv && <DidItWork repo={meta.fullName} os={os} votes={result.votes} onVotes={onVotes} steps={steps.map((s) => s.title)} version={result.version ?? 0} />}
-
+          {/* "Still stuck?": the written guide and the AI, right under the steps. */}
+          <section className="stuck" aria-label="Still stuck?">
           {aiGuide && !priv && (
             <div className="panel ai">
               <div className="panel-head">
@@ -868,7 +865,14 @@ function Report({
 
           {chat && !priv && <Chat repo={meta.fullName} os={os} />}
 
-          {!priv && <ManualArchitecture repo={meta.fullName} htmlUrl={meta.htmlUrl} branch={meta.branch} inspection={inspection} />}
+          {!priv && <ManualArchitecture repo={meta.fullName} htmlUrl={meta.htmlUrl} inspection={inspection} />}
+
+          {/* "Did you get it running?" after the diagram: asked once someone has read the whole manual. */}
+          {!priv && (
+            <section className="stuck" aria-label="Did it work?">
+              {!priv && <DidItWork repo={meta.fullName} os={os} votes={result.votes} onVotes={onVotes} steps={steps.map((s) => s.title)} version={result.version ?? 0} />}
+            </section>
+          )}
 
           {suggestions && (
             <Suspense fallback={null}>
@@ -1844,11 +1848,12 @@ export function InspectionPreview({ repo, r }: { repo: string; r: Inspection }) 
   );
 }
 
-type DiagramReply = { diagram: { architecture: Architecture | null; source: "inspection" | "free" } | null; canDraw?: boolean };
+type DiagramReply = { diagram: { architecture: Architecture | null; source: "inspection" | "free"; stale?: boolean } | null; canDraw?: boolean };
 
-function ManualArchitecture({ repo, htmlUrl, branch, inspection }: { repo: string; htmlUrl: string; branch: string; inspection: boolean }) {
+function ManualArchitecture({ repo, htmlUrl, inspection }: { repo: string; htmlUrl: string; inspection: boolean }) {
   const [state, setState] = useState<DiagramReply | null>(null);
   const [drawing, setDrawing] = useState(false);
+  const [drewNow, setDrewNow] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -1856,12 +1861,28 @@ function ManualArchitecture({ repo, htmlUrl, branch, inspection }: { repo: strin
     setError(null);
     fetch(`/api/diagram?repo=${encodeURIComponent(repo)}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((j: DiagramReply | null) => live && setState(j))
+      .then((j: DiagramReply | null) => {
+        if (!live) return;
+        setState(j);
+        // Drawn the old way (no steps): show it, and swap in a new drawing when it's ready. A failure keeps the old one.
+        if (j?.diagram?.stale && j.canDraw)
+          fetch("/api/diagram", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repo }) })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((n) => live && n?.diagram?.architecture && setState({ diagram: n.diagram, canDraw: true }))
+            .catch(() => {});
+      })
       .catch(() => live && setState(null));
     return () => {
       live = false;
     };
   }, [repo]);
+
+  // gitmanual.com/owner/repo#diagram (the extension's "Open on gitmanual"): the section arrives after the page, so
+  // the browser can't jump to it on its own; scroll there once it's drawn.
+  const shown = Boolean(state);
+  useEffect(() => {
+    if (shown && window.location.hash === "#diagram") document.getElementById("diagram")?.scrollIntoView({ block: "start" });
+  }, [shown]);
 
   async function draw() {
     setDrawing(true);
@@ -1869,7 +1890,10 @@ function ManualArchitecture({ repo, htmlUrl, branch, inspection }: { repo: strin
     try {
       const r = await fetch("/api/diagram", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ repo }) });
       const j = await r.json().catch(() => ({}));
-      if (r.ok) setState({ diagram: j.diagram, canDraw: true });
+      if (r.ok) {
+        setState({ diagram: j.diagram, canDraw: true });
+        setDrewNow(true);
+      }
       else setError(j.error ?? "The diagram couldn't be drawn this time. Try again later.");
     } catch {
       setError("Couldn't reach gitmanual. Check your connection and try again.");
@@ -1881,10 +1905,11 @@ function ManualArchitecture({ repo, htmlUrl, branch, inspection }: { repo: strin
   if (!state) return null;
   const name = repo.split("/")[1];
   const arch = state.diagram?.architecture;
-  const url = (path: string) => partUrl(htmlUrl, branch, path);
+  // The diagram is drawn from the default branch (also on a branch's manual), so its links follow that branch: HEAD.
+  const url = (path: string) => partUrl(htmlUrl, "HEAD", path);
   if (arch && arch.parts.length >= 2)
     return (
-      <section className="man-arch" aria-labelledby="man-arch-h">
+      <section className="man-arch" id="diagram" aria-labelledby="man-arch-h">
         <div className="man-arch-head">
           <h2 id="man-arch-h">How {name} fits together</h2>
           <div className="man-arch-actions">
@@ -1904,10 +1929,18 @@ function ManualArchitecture({ repo, htmlUrl, branch, inspection }: { repo: strin
         </p>
       </section>
     );
+  // Just drawn, with no separate parts: say so, instead of the section vanishing under the click.
+  if (state.diagram && drewNow)
+    return (
+      <section className="man-arch man-arch-empty" id="diagram" aria-labelledby="man-arch-h">
+        <h2 id="man-arch-h">How {name} fits together</h2>
+        <p role="status">No separate parts to draw: {name} looks like a library or a single program.</p>
+      </section>
+    );
   // Drawn before with no separate parts (a library), or drawing is off: nothing to show.
   if (state.diagram || !state.canDraw) return null;
   return (
-    <section className="man-arch man-arch-empty" aria-labelledby="man-arch-h">
+    <section className="man-arch man-arch-empty" id="diagram" aria-labelledby="man-arch-h">
       <h2 id="man-arch-h">How {name} fits together</h2>
       <p>A diagram of its parts (app, server, database, outside services) and how they talk to each other, drawn from its files. Made once, then saved for everyone.</p>
       <button type="button" className="btn btn-sm btn-go" onClick={draw} disabled={drawing}>
@@ -2359,7 +2392,7 @@ function DidItWork({ repo, os, votes, onVotes, steps, version }: { repo: string;
         <h3>{voted ? (voted === "worked" ? "Nice, it's running 🎉" : "Thanks, that helps others") : "Did you get it running?"}</h3>
         <p className="note">
           {here ? `On ${OS_LABEL[os]}: ${here.worked} got it running, ${here.stuck} got stuck.` : `No reports for ${OS_LABEL[os]} yet.`}
-          {voted === "stuck" && " Tell us which step failed and we'll fix the manual, or ask the AI below."}
+          {voted === "stuck" && " Tell us which step failed and we'll fix the manual, or ask the AI above."}
         </p>
         {voted === "worked" && <StarAsk />}
         {voted !== "stuck" && (

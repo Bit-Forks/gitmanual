@@ -84,3 +84,64 @@ test("architecture: Mermaid has one box per part grouped by layer, labelled link
     ].join("\n"),
   );
 });
+
+// The extension can't import lib/architecture.ts (it has no build step), so sidepanel.js keeps its own copy of the
+// layers and the Mermaid text. This keeps the two in step.
+test("the extension's side panel uses the same layers and Mermaid as the site", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const [site, panel] = await Promise.all([readFile(new URL("../lib/architecture.ts", import.meta.url), "utf8"), readFile(new URL("../extension/sidepanel.js", import.meta.url), "utf8")]);
+  const layers = (src: string) => [...src.matchAll(/\{ name: "([^"]+)", re: (\/.+\/i) \}/g)].map((m) => `${m[1]} ${m[2]}`);
+  assert.equal(layers(site).length, 4);
+  assert.deepEqual(layers(panel), layers(site));
+  // The site's TypeScript types aside, the lines must match.
+  const line = (src: string, start: string) => src.split("\n").find((l) => l.trim().startsWith(start))?.trim().replace(/: string\b/g, "");
+  for (const start of ["const safe =", "const hit = [2, 3, 0, 1]", "const stepNo =", "const label = [n"]) assert.equal(line(panel, start)?.replace(/\(k: \{[^)]*\}\)/, "(k)"), line(site, start)?.replace(/\(k: \{[^)]*\}\)/, "(k)"), start);
+  const kinds = (src: string) => src.match(/KIND_LAYER[^=]*= (\{[^}]+\})/)?.[1];
+  assert.equal(kinds(panel), kinds(site));
+});
+
+test("architecture: part kinds are kept when known, and steps only between kept parts, adding the link they travel", () => {
+  const a = checkArchitecture(
+    {
+      summary: "s",
+      parts: [
+        { name: "Web page", kind: "app", role: "What you click", paths: ["apps/web"] },
+        { name: "Jobs", kind: "robot", role: "Runs in the background", paths: ["apps/workers"] },
+        { name: "Database", kind: "data", role: "Keeps it", paths: ["packages/db"] },
+      ],
+      links: [{ from: "Web page", to: "Jobs", label: "queue" }],
+      steps: [
+        { from: "Web page", to: "", text: "You open the page." },
+        { from: "Web page", to: "Jobs", text: "It queues a job." },
+        { from: "Jobs", to: "Database", text: "The job saves what it found." },
+        { from: "Jobs", to: "Ghost", text: "Not a part." },
+        { from: "Database", to: "Database", text: "Inside one part." },
+      ],
+    },
+    paths,
+  );
+  assert.ok(a);
+  assert.deepEqual(a.parts.map((p) => p.kind), ["app", undefined, "data"]);
+  assert.equal(layerOf(a.parts[0]), 0);
+  assert.equal(layerOf(a.parts[2]), 2);
+  assert.deepEqual(a.steps?.map((s) => [s.from, s.to]), [["Web page", ""], ["Web page", "Jobs"], ["Jobs", "Database"], ["Database", ""]]);
+  assert.deepEqual(a.links, [{ from: "Web page", to: "Jobs", label: "queue" }, { from: "Jobs", to: "Database", label: "" }]);
+  assert.ok(toMermaid(a).includes('p1 -->|"2. queue"| p2'));
+  assert.ok(toMermaid(a).includes('p2 -->|"3."| p3'));
+});
+
+test("architecture: the reader's own code is not a part, and one part alone is nothing to draw", () => {
+  const a = checkArchitecture(
+    {
+      summary: "s",
+      parts: [
+        { name: "Your program", kind: "app", role: "Calls the check", paths: ["apps/web"] },
+        { name: "Connectivity checks", kind: "outside", role: "Public sites", paths: ["apps/workers"] },
+      ],
+      links: [{ from: "Your program", to: "Connectivity checks", label: "" }],
+      steps: [{ from: "Your program", to: "Connectivity checks", text: "It checks." }],
+    },
+    paths,
+  );
+  assert.equal(a, null);
+});
