@@ -830,8 +830,15 @@ function Report({
 
           {!priv && <OsHelp guide={osGuide(result, os)} title={osGuideTitle(meta.fullName, os)} />}
 
-          {/* "Still stuck?": the written guide and the AI, right under the steps. */}
-          <section className="stuck" aria-label="Still stuck?">
+          {chat && !priv && <Chat repo={meta.fullName} os={os} />}
+
+          {!priv && <ManualArchitecture repo={meta.fullName} htmlUrl={meta.htmlUrl} inspection={inspection} />}
+
+          {/* After the diagram, once someone has read the whole manual: "Did you get it running?" and "Still stuck?" as
+              one panel, the vote on top and the help for when it didn't work right under it. */}
+          <section className="stuck" aria-label="Did it work?">
+          {!priv && <DidItWork repo={meta.fullName} os={os} votes={result.votes} onVotes={onVotes} steps={steps.map((s) => s.title)} version={result.version ?? 0} />}
+
           {aiGuide && !priv && (
             <div className="panel ai">
               <div className="panel-head">
@@ -862,17 +869,6 @@ function Report({
           )}
           {(!aiGuide || priv) && <AskAi prompt={askPrompt(result, os, myArch)} os={os} />}
           </section>
-
-          {chat && !priv && <Chat repo={meta.fullName} os={os} />}
-
-          {!priv && <ManualArchitecture repo={meta.fullName} htmlUrl={meta.htmlUrl} inspection={inspection} />}
-
-          {/* "Did you get it running?" after the diagram: asked once someone has read the whole manual. */}
-          {!priv && (
-            <section className="stuck" aria-label="Did it work?">
-              {!priv && <DidItWork repo={meta.fullName} os={os} votes={result.votes} onVotes={onVotes} steps={steps.map((s) => s.title)} version={result.version ?? 0} />}
-            </section>
-          )}
 
           {suggestions && (
             <Suspense fallback={null}>
@@ -2392,7 +2388,7 @@ function DidItWork({ repo, os, votes, onVotes, steps, version }: { repo: string;
         <h3>{voted ? (voted === "worked" ? "Nice, it's running 🎉" : "Thanks, that helps others") : "Did you get it running?"}</h3>
         <p className="note">
           {here ? `On ${OS_LABEL[os]}: ${here.worked} got it running, ${here.stuck} got stuck.` : `No reports for ${OS_LABEL[os]} yet.`}
-          {voted === "stuck" && " Tell us which step failed and we'll fix the manual, or ask the AI above."}
+          {voted === "stuck" && " Tell us which step failed and we'll fix the manual, or ask the AI below."}
         </p>
         {voted === "worked" && <StarAsk />}
         {voted !== "stuck" && (
