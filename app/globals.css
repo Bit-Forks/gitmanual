@@ -100,18 +100,52 @@ html[data-noads] .ad { display: none; } /* Pro: no ads, and no space kept for on
 .ad-fallback-links .btn { color: var(--ink); text-decoration: none; }
 .ad-advertise { margin-top: 2px; padding: 0; border: 0; background: none; color: var(--pencil); font: 500 var(--fs-meta) var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ad-advertise:hover { color: var(--ink); }
-/* A sponsor's own ad (app/carbon.tsx), in the site's style: picture, one line, "Ad". */
-.ad-sponsor { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--sheet); border: 2px solid var(--ink); border-radius: 14px; box-shadow: var(--hard); }
+/* A sponsor's own ad (app/carbon.tsx): "Ad" first, then the picture and one line as one link. A light frame, so it
+   reads as separate from the manual and doesn't compete with its ink-and-shadow cards. The line stops at 2 lines, so
+   the box keeps its height whatever the sponsor writes. Its height is its content (the 280px kept for Carbon's ad
+   would leave an empty strip under a picture-only ad). */
+.ad-sponsor { min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 14px; background: var(--sheet); border: 1.5px solid var(--line-strong); border-radius: 14px; transition: border-color 0.15s var(--ease); }
+.ad-sponsor:hover { border-color: var(--ink); }
+.ad-sp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-meta); }
+.ad-sp-top a { color: var(--pencil); text-underline-offset: 3px; }
+.ad-sp-top a:hover { color: var(--ink); }
 .ad-sp-link { display: flex; flex-direction: column; gap: 10px; color: var(--ink); text-decoration: none; }
-.ad-sp-img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 8px; border: 1.5px solid var(--line-strong); background: var(--paper); }
-.ad-sp-text { font-size: var(--fs-small); line-height: 1.45; color: var(--pencil); }
+.ad-sp-img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 8px; outline: 1px solid var(--line); outline-offset: -1px; background: var(--paper); }
+.ad-sp-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-small); line-height: 1.45; color: var(--pencil); }
 .ad-sp-text b { color: var(--ink); }
 .ad-sp-link:hover .ad-sp-text b { text-decoration: underline; text-underline-offset: 3px; }
 .ad-sp-link:focus-visible { outline: 2px solid var(--wrench); outline-offset: 3px; border-radius: 8px; }
-.ad-sp-foot { display: flex; align-items: center; gap: 8px; margin-top: auto; font-size: var(--fs-meta); }
-.ad-sp-foot a { color: var(--pencil); text-underline-offset: 3px; }
-.ad-sp-foot a:hover { color: var(--ink); }
-.ad-sp-tag { padding: 1px 7px; border: 1.5px solid var(--ink); border-radius: 999px; font: 700 var(--fs-label) var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
+.ad-sp-tag { padding: 1px 7px; border: 1.5px solid var(--pencil); border-radius: 999px; color: var(--pencil); font: 700 var(--fs-label) var(--mono); letter-spacing: 0.06em; text-transform: uppercase; }
+/* A sponsor template (app/sponsor-ad.tsx): the sponsor's logo and name, a title, a subtitle and a button, drawn on a
+   card the shape of a picture (3:2). Sizes are fractions of the card's width (cqi), taken from a 600×400 design, so it
+   reads at 298px (about 12px subtitle) and doesn't balloon on a tablet. Light by default, so most logos (made for white)
+   show; dark when picked. */
+/* The card is the size container; the inner box holds the padding, so the padding is a fraction of the card too
+   (on the container itself, cqi would measure the window). */
+.ad-tpl { container-type: inline-size; display: block; aspect-ratio: 3 / 2; border-radius: 8px; overflow: hidden; }
+.ad-tpl-in { display: flex; flex-direction: column; height: 100%; box-sizing: border-box; padding: 6cqi 6.7cqi; }
+.ad-tpl-light { background: #fff; color: var(--ink); outline: 1px solid var(--line); outline-offset: -1px; }
+.ad-tpl-dark { background: #101425; color: #fff; }
+.ad-tpl-brand { display: flex; align-items: center; gap: 2cqi; min-width: 0; font: 800 min(5.3cqi, 30px)/1.1 var(--display); letter-spacing: -0.01em; }
+.ad-tpl-brand img { flex: none; width: min(6.7cqi, 38px); height: min(6.7cqi, 38px); object-fit: contain; border-radius: 6px; }
+.ad-tpl-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: auto 0 2cqi; font: 800 min(9.5cqi, 54px)/1.02 var(--display); letter-spacing: -0.025em; }
+.ad-tpl-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 0 0 4cqi; font: 400 min(4.6cqi, 24px)/1.25 var(--sans); }
+.ad-tpl-light .ad-tpl-sub { color: var(--pencil); }
+.ad-tpl-dark .ad-tpl-sub { color: #c9cfe6; }
+.ad-tpl-btn { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1.9cqi 4cqi; border-radius: 999px; font: 700 min(4.3cqi, 22px)/1.2 var(--sans); }
+.ad-sp-link:hover .ad-tpl-btn { text-decoration: underline; text-underline-offset: 3px; }
+/* The preview on /admin/sponsors: nothing in it is a real link. */
+.ad-preview { cursor: default; }
+.sp-previews { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px; }
+.sp-previews figure { margin: 0; display: grid; gap: 6px; }
+.sp-previews figcaption { font-size: var(--fs-meta); color: var(--pencil); }
+.sp-kind { display: inline-flex; width: max-content; border: 1.5px solid var(--ink); border-radius: 999px; overflow: hidden; }
+.sp-kind button { padding: 7px 14px; border: 0; background: var(--sheet); color: var(--ink); font: 700 var(--fs-small) var(--sans); cursor: pointer; }
+.sp-kind button + button { border-left: 1.5px solid var(--ink); }
+.sp-kind button[aria-pressed="true"] { background: var(--ink); color: var(--sheet); }
+.sp-color { display: flex; align-items: center; gap: 10px; }
+.sp-grid .sp-color input[type="color"] { width: 46px; height: 38px; padding: 2px; }
+.sp-pic img.sp-logo { width: 64px; aspect-ratio: 1; object-fit: contain; background: #fff; }
 .ad-heart { display: inline-block; }
 .ad-sponsor:hover .ad-heart { animation: beat 0.8s ease-in-out infinite; }
 @keyframes beat { 15%, 45% { scale: 1.3; } 30%, 60% { scale: 1; } }
@@ -1061,7 +1095,9 @@ code.flow-label { font: 600 var(--fs-meta)/1.4 var(--mono); background: none; bo
 
 /* The shelf page */
 .shelf-page { padding: 48px 24px 88px; }
-.shelf-page-head { display: flex; justify-content: space-between; align-items: end; gap: 20px 32px; flex-wrap: wrap; margin-bottom: 26px; }
+/* The title starts at the top, level with the ad beside it: lined up at the bottom, a tall ad pushed it down and left
+   an empty band above it. */
+.shelf-page-head { display: flex; justify-content: space-between; align-items: start; gap: 20px 32px; flex-wrap: wrap; margin-bottom: 26px; }
 /* The heading wraps rather than pushing the switcher under it, whatever the title's length. */
 .shelf-page-head > div:first-child { flex: 1 1 360px; min-width: 0; }
 .shelf-page-head .view-switch { margin-top: 18px; }

@@ -16,6 +16,12 @@ export async function GET() {
     href: `/api/sponsor/click/${s.id}`,
     package: s.package,
     share: s.share,
+    kind: s.kind,
+    title: s.title,
+    subtitle: s.subtitle,
+    button: s.button,
+    color: s.color,
+    theme: s.theme,
   };
   return NextResponse.json({ sponsor, networks }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600" } });
 }

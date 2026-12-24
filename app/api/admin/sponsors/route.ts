@@ -41,7 +41,13 @@ export async function POST(req: Request) {
   const image = parseImage(body.image);
   if (typeof image === "string") return fail(image);
   const id = typeof body.id === "number" && Number.isInteger(body.id) ? body.id : null;
-  if (id == null && !image) return fail("Add a picture: the logo or an image for the ad.");
+  if (id == null && !image) return fail(s.kind === "template" ? "Add the logo." : "Add the picture for the ad.");
+  // Switching an existing booking between a template and a picture: the stored image was made for the other kind (a
+  // 3:2 picture isn't a logo), so a new one has to come with the switch.
+  if (id != null && image === undefined) {
+    const was = (await listSponsors()).find((x) => x.id === id);
+    if (was && was.kind !== s.kind) return fail(s.kind === "template" ? "Add the logo: the picture saved before isn't one." : "Add the picture: the logo saved before isn't one.");
+  }
   const clash = await sponsorOverlap(s.startsOn, s.endsOn, id);
   if (clash) return fail(`Those dates overlap ${clash.name} (${clash.startsOn} to ${clash.endsOn}). One booking runs at a time.`);
   return NextResponse.json({ ok: true, id: await saveSponsor(id, { ...s, image }) }, { headers: NO_STORE });

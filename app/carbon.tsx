@@ -7,6 +7,7 @@ import Link from "next/link";
 import type { PublicSponsor } from "@/lib/sponsor";
 import { AD_NETWORKS_DEFAULT, cleanAdNetworks, type AdNetworks } from "@/lib/ad-networks";
 import { Logo } from "./ui";
+import { SponsorCard } from "./sponsor-ad";
 
 // One Carbon ad (cover format) where it's placed: manual pages of public repos, the shelf, lists and /developers.
 // While a sponsor booked on /admin/sponsors runs, it shows instead: always for Exclusive, on its share of page views
@@ -96,6 +97,12 @@ const SAMPLE_SPONSOR: PublicSponsor = {
   href: "/advertise",
   package: "exclusive",
   share: 100,
+  kind: "picture",
+  title: "",
+  subtitle: "",
+  button: "",
+  color: "",
+  theme: "light",
 };
 
 // What the slot shows today: the sponsor running, if any (lib/sponsor.ts), and the ad networks switched on. Asked
@@ -256,24 +263,11 @@ const ethicalAd: Network = async (el, signal) => {
   return waitFor(() => spot.classList.contains("loaded") && shownIn(spot), signal);
 };
 
-// A sponsor booked on /admin/sponsors, drawn in the site's own style: its picture (served by gitmanual, so nothing
-// loads from the sponsor), one line, and a link that counts the click (/api/sponsor/click) and goes on to them.
+// A sponsor booked on /admin/sponsors, drawn by SponsorCard (app/sponsor-ad.tsx); its link counts the click
+// (/api/sponsor/click) and goes on to them. Pictures and logos are served by gitmanual, so nothing loads from them.
 function SponsorAd({ sponsor: s, className }: { sponsor: PublicSponsor; className: string }) {
   const seen = useSeen(s.id);
-  return (
-    <aside ref={seen} className={`${className} ad-sponsor`} aria-label={`Ad: ${s.name}`}>
-      <a className="ad-sp-link" href={s.href} target="_blank" rel="sponsored noopener">
-        {s.image && <img className="ad-sp-img" src={s.image} alt={s.name} width={600} height={400} />}
-        <span className="ad-sp-text">
-          <b>{s.name}</b> {s.text}
-        </span>
-      </a>
-      <span className="ad-sp-foot">
-        <span className="ad-sp-tag">Ad</span>
-        <Link href="/advertise">Advertise on gitmanual</Link>
-      </span>
-    </aside>
-  );
+  return <SponsorCard sponsor={s} className={className} frameRef={seen} />;
 }
 
 // Counts a sponsor's ad as seen once at least half of it has been on screen for a second, once per page. Sent with

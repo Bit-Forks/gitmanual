@@ -261,7 +261,8 @@ export default async function Advertise() {
           <dl>
             <dt>What do I send?</dt>
             <dd>
-              For the website: your logo or an image, one line of text and your link.
+              For the website: your logo, a short title and subtitle, and your link. We draw the ad in the page&apos;s style, with a
+              button to your site. Or send your own finished image (3:2, e.g. 1200×800).
               {social ? " For the posts: a square image or a video, or tell us what to say and we'll make them in the page's style." : ""}
             </dd>
             <dt>How do I see results?</dt>

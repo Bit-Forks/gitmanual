@@ -3,15 +3,30 @@
 import { useEffect, useState } from "react";
 import type { AdNetworks } from "@/lib/ad-networks";
 import type { Sponsor } from "@/lib/db";
-import { SHARE_DEFAULT, SHARE_MAX, SHARE_MIN, SPONSOR_IMAGE_TYPES, SPONSOR_LIMITS, today } from "@/lib/sponsor";
+import { buttonColor, SHARE_DEFAULT, SHARE_MAX, SHARE_MIN, SPONSOR_IMAGE_TYPES, SPONSOR_LIMITS, today, type PublicSponsor, type SponsorDesign } from "@/lib/sponsor";
+import { SponsorCard } from "../../sponsor-ad";
 
-type Draft = { id: number | null; name: string; text: string; url: string; package: "shared" | "exclusive"; share: number; startsOn: string; endsOn: string; image?: string | null };
+type Draft = SponsorDesign & { id: number | null; name: string; text: string; url: string; package: "shared" | "exclusive"; share: number; startsOn: string; endsOn: string; image?: string | null };
 type SetUp = { carbon: boolean; ethical: boolean };
 
 const plusDays = (day: string, n: number) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
-const blank = (): Draft => ({ id: null, name: "", text: "", url: "https://", package: "shared", share: SHARE_DEFAULT, startsOn: today(), endsOn: plusDays(today(), 29), image: undefined });
+// New bookings start as a template: logo, title, subtitle and button, drawn by the site (app/sponsor-ad.tsx).
+const blank = (): Draft => ({
+  id: null, name: "", text: "", url: "https://", package: "shared", share: SHARE_DEFAULT, startsOn: today(), endsOn: plusDays(today(), 29), image: undefined,
+  kind: "template", title: "", subtitle: "", button: "", color: "", theme: "light",
+});
+const draftOf = (s: Sponsor): Draft => ({
+  id: s.id, name: s.name, text: s.text, url: s.url, package: s.package, share: s.package === "exclusive" ? SHARE_DEFAULT : s.share, startsOn: s.startsOn, endsOn: s.endsOn, image: undefined,
+  kind: s.kind, title: s.title, subtitle: s.subtitle, button: s.button, color: s.color, theme: s.theme,
+});
 const status = (s: Sponsor, day = today()) => (s.endsOn < day ? "Ended" : s.startsOn > day ? "Booked" : "Running");
 const fmt = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+// The draft as the ad slot would get it, for the preview. Placeholders stand in for what isn't typed yet.
+const asPublic = (d: Draft, image: string | null | undefined): PublicSponsor => ({
+  id: 0, name: d.name.trim() || "Sponsor", text: d.text, image: image ?? null, href: "#", package: d.package, share: d.share,
+  kind: d.kind, title: d.title || "Their title goes here", subtitle: d.subtitle, button: d.button, color: d.color, theme: d.theme,
+});
 
 export function SponsorsAdmin() {
   const [list, setList] = useState<Sponsor[] | null>(null);
@@ -48,7 +63,7 @@ export function SponsorsAdmin() {
 
   const pick = (file: File | undefined) => {
     if (!file || !draft) return;
-    if (!SPONSOR_IMAGE_TYPES.includes(file.type)) return setProblem("Use a PNG, JPEG or WebP picture.");
+    if (!SPONSOR_IMAGE_TYPES.includes(file.type)) return setProblem(`Use a PNG, JPEG or WebP ${draft.kind === "template" ? "logo" : "picture"}.`);
     if (file.size > SPONSOR_LIMITS.imageBytes) return setProblem(`That picture is ${Math.round(file.size / 1000)} KB: keep it under ${SPONSOR_LIMITS.imageBytes / 1000} KB.`);
     setProblem(null);
     const reader = new FileReader();
@@ -124,12 +139,68 @@ export function SponsorsAdmin() {
                 </span>
               </label>
             )}
-            <label className="rp-field sp-wide">
-              <span>
-                One line <small>{draft.text.length}/{SPONSOR_LIMITS.text}</small>
+            <div className="rp-field sp-wide">
+              <span>The ad</span>
+              <span className="sp-kind" role="group" aria-label="Kind of ad">
+                <button type="button" aria-pressed={draft.kind === "template"} onClick={() => setDraft({ ...draft, kind: "template", image: draft.kind === "template" ? draft.image : undefined })}>
+                  Template: logo and text
+                </button>
+                <button type="button" aria-pressed={draft.kind === "picture"} onClick={() => setDraft({ ...draft, kind: "picture", image: draft.kind === "picture" ? draft.image : undefined })}>
+                  Their own picture
+                </button>
               </span>
-              <input required maxLength={SPONSOR_LIMITS.text} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} placeholder="Deploy any repo in one click. Free for open source." />
-            </label>
+            </div>
+            {draft.kind === "template" ? (
+              <>
+                <label className="rp-field sp-wide">
+                  <span>
+                    Title <small>{draft.title.length}/{SPONSOR_LIMITS.title}</small>
+                  </span>
+                  <input required maxLength={SPONSOR_LIMITS.title} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} placeholder="Proxies that don't get blocked." />
+                </label>
+                <label className="rp-field sp-wide">
+                  <span>
+                    Subtitle, optional <small>{draft.subtitle.length}/{SPONSOR_LIMITS.subtitle}</small>
+                  </span>
+                  <input maxLength={SPONSOR_LIMITS.subtitle} value={draft.subtitle} onChange={(e) => setDraft({ ...draft, subtitle: e.target.value })} placeholder="For scraping and AI agents." />
+                </label>
+                <label className="rp-field">
+                  <span>
+                    Button <small>empty: &ldquo;Try {draft.name.trim() || "their name"}&rdquo;</small>
+                  </span>
+                  <input maxLength={SPONSOR_LIMITS.button} value={draft.button} onChange={(e) => setDraft({ ...draft, button: e.target.value })} placeholder={`Try ${draft.name.trim() || "Acme"}`} />
+                </label>
+                <label className="rp-field">
+                  <span>Card</span>
+                  <select value={draft.theme} onChange={(e) => setDraft({ ...draft, theme: e.target.value === "dark" ? "dark" : "light" })}>
+                    <option value="light">Light (works with most logos)</option>
+                    <option value="dark">Dark (for a logo made for dark)</option>
+                  </select>
+                </label>
+                <div className="rp-field">
+                  <span>
+                    Button colour <small>their brand colour</small>
+                  </span>
+                  <span className="sp-color">
+                    <input type="color" aria-label="Button colour" value={buttonColor(draft)} onChange={(e) => setDraft({ ...draft, color: e.target.value })} />
+                    {draft.color ? (
+                      <button type="button" className="link" onClick={() => setDraft({ ...draft, color: "" })}>
+                        Use the default
+                      </button>
+                    ) : (
+                      <small>Default: {draft.theme === "dark" ? "white" : "ink"}</small>
+                    )}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <label className="rp-field sp-wide">
+                <span>
+                  One line under the picture, optional <small>{draft.text.length}/{SPONSOR_LIMITS.text}</small>
+                </span>
+                <input maxLength={SPONSOR_LIMITS.text} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} placeholder="Deploy any repo in one click. Free for open source." />
+              </label>
+            )}
             <label className="rp-field sp-wide">
               <span>
                 Link <small>with their UTM tags</small>
@@ -146,12 +217,29 @@ export function SponsorsAdmin() {
             </label>
             <div className="rp-field sp-wide">
               <span>
-                Picture <small>PNG, JPEG or WebP, under {SPONSOR_LIMITS.imageBytes / 1000} KB, landscape (about 3:2, e.g. 600×400)</small>
+                {draft.kind === "template" ? "Logo" : "Picture"}{" "}
+                <small>
+                  PNG, JPEG or WebP, under {SPONSOR_LIMITS.imageBytes / 1000} KB,{" "}
+                  {draft.kind === "template" ? "square, the mark on its own (e.g. 256×256, transparent)" : "landscape (about 3:2, e.g. 1200×800)"}
+                </small>
               </span>
               <div className="sp-pic">
-                {preview ? <img src={preview} alt="" /> : <span className="sp-pic-none">No picture yet</span>}
+                {preview ? <img src={preview} alt="" className={draft.kind === "template" ? "sp-logo" : undefined} /> : <span className="sp-pic-none">No {draft.kind === "template" ? "logo" : "picture"} yet</span>}
                 <input type="file" accept={SPONSOR_IMAGE_TYPES.join(",")} onChange={(e) => pick(e.target.files?.[0])} />
               </div>
+            </div>
+          </div>
+          <div className="rp-field">
+            <span>
+              Preview <small>as visitors see it: the smallest box (shelf, lists, developers, phones) and a manual on a computer</small>
+            </span>
+            <div className="sp-previews">
+              {[298, 408].map((w) => (
+                <figure key={w} style={{ width: w + 32 }}>
+                  <SponsorCard sponsor={asPublic(draft, preview)} className="sp-ad" preview />
+                  <figcaption>{w}px wide</figcaption>
+                </figure>
+              ))}
             </div>
           </div>
           {problem && <p role="alert" className="sp-problem">{problem}</p>}
@@ -193,7 +281,7 @@ export function SponsorsAdmin() {
                 <tr key={s.id}>
                   <th scope="row">
                     {s.name}
-                    <small className="sp-line">{s.text}</small>
+                    <small className="sp-line">{s.kind === "template" ? s.title : s.text || "Picture only"}</small>
                   </th>
                   <td>{s.package === "exclusive" ? "Exclusive" : `Shared · ${s.share}%`}</td>
                   <td>
@@ -206,7 +294,7 @@ export function SponsorsAdmin() {
                   <td className="num">{s.clicks.toLocaleString()}</td>
                   <td className="num">{s.views ? `${((100 * s.clicks) / s.views).toFixed(2)}%` : "–"}</td>
                   <td className="sp-row-actions">
-                    <button type="button" className="link" onClick={() => setDraft({ id: s.id, name: s.name, text: s.text, url: s.url, package: s.package, share: s.package === "exclusive" ? SHARE_DEFAULT : s.share, startsOn: s.startsOn, endsOn: s.endsOn, image: undefined })}>
+                    <button type="button" className="link" onClick={() => setDraft(draftOf(s))}>
                       Change
                     </button>
                     <button type="button" className="link" onClick={() => remove(s.id)} onBlur={() => setSure(null)}>

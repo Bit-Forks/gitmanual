@@ -2,6 +2,7 @@ import { createClient, type Client } from "@libsql/client";
 import { FACETS_VERSION, facetsOf } from "./facets";
 import { notifyDbTrouble } from "./notify";
 import type { Architecture } from "./inspection/types";
+import type { SponsorDesign } from "./sponsor";
 
 // Turso in production (TURSO_DATABASE_URL + TURSO_AUTH_TOKEN); a local SQLite file in development.
 // Without either (e.g. a Vercel deploy with no database yet) everything still works, just uncached.
@@ -226,6 +227,12 @@ const SCHEMA = `
     clicks INTEGER NOT NULL DEFAULT 0,
     views INTEGER NOT NULL DEFAULT 0,  -- seen on screen (app/api/sponsor/view), bots not counted
     share INTEGER NOT NULL DEFAULT 50, -- shared: % of page views it gets (exclusive: all)
+    kind TEXT NOT NULL DEFAULT 'picture', -- picture (their own, in image) | template (drawn by the site; image is the logo)
+    title TEXT NOT NULL DEFAULT '',    -- template: the big line
+    subtitle TEXT NOT NULL DEFAULT '', -- template: the smaller line under it
+    button TEXT NOT NULL DEFAULT '',   -- template: the button's words ('' = "Try <name>")
+    color TEXT NOT NULL DEFAULT '',    -- template: the button's colour, #rrggbb ('' = ink on light, white on dark)
+    theme TEXT NOT NULL DEFAULT 'light', -- template: light | dark card
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
@@ -265,7 +272,7 @@ const store = globalThis as typeof globalThis & { gitmanualDb?: Promise<Client |
 
 const DB_TIMEOUT_MS = 15_000;
 // Bump when SCHEMA, the added columns or the indexes below change, so the next start runs the setup once.
-const SCHEMA_VERSION = 17; // 2: purchases, 3: problems, 4: problems.page, 5: problems.mode and name (the contact form), 6: cleanup indexes, no repos_stars, 7: fb_posts_list, 8: email_log, 9: health_marks, 10: repo_gone, 11: repo_summaries, 12: site_settings, 13: sponsors, 14: repo_daily and view_seen (real views), 15: problem_checks, 16: sponsors.views and share, 17: diagrams
+const SCHEMA_VERSION = 18; // 2: purchases, 3: problems, 4: problems.page, 5: problems.mode and name (the contact form), 6: cleanup indexes, no repos_stars, 7: fb_posts_list, 8: email_log, 9: health_marks, 10: repo_gone, 11: repo_summaries, 12: site_settings, 13: sponsors, 14: repo_daily and view_seen (real views), 15: problem_checks, 16: sponsors.views and share, 17: diagrams, 18: sponsor templates
 
 function db(): Promise<Client | null> {
   store.gitmanualDb ??= (async () => {
@@ -308,6 +315,12 @@ function db(): Promise<Client | null> {
         "ALTER TABLE problems ADD COLUMN name TEXT", // contact: the name they gave
         "ALTER TABLE sponsors ADD COLUMN views INTEGER NOT NULL DEFAULT 0", // sponsor ad seen on screen
         "ALTER TABLE sponsors ADD COLUMN share INTEGER NOT NULL DEFAULT 50", // shared booking: % of page views
+        "ALTER TABLE sponsors ADD COLUMN kind TEXT NOT NULL DEFAULT 'picture'", // sponsor templates (lib/sponsor.ts)
+        "ALTER TABLE sponsors ADD COLUMN title TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE sponsors ADD COLUMN subtitle TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE sponsors ADD COLUMN button TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE sponsors ADD COLUMN color TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE sponsors ADD COLUMN theme TEXT NOT NULL DEFAULT 'light'",
       ])
         await client.execute(sql).catch(() => {});
       // "Got it running" counts kept on the repo, so lists and the shelf don't join and group the votes table.
@@ -1982,7 +1995,7 @@ export async function setSetting(k: string, v: unknown): Promise<void> {
 
 // ---- Sponsors: direct-sold ads in the ad slot (app/carbon.tsx), booked on /admin/sponsors ----
 
-export type Sponsor = {
+export type Sponsor = SponsorDesign & {
   id: number;
   name: string;
   text: string;
@@ -1997,7 +2010,7 @@ export type Sponsor = {
   updatedAt: number;
 };
 
-const SPONSOR_COLS = "id, name, text, url, package, starts_on, ends_on, image IS NOT NULL AS has_image, clicks, views, share, updated_at";
+const SPONSOR_COLS = "id, name, text, url, package, starts_on, ends_on, image IS NOT NULL AS has_image, clicks, views, share, kind, title, subtitle, button, color, theme, updated_at";
 const toSponsor = (r: Record<string, unknown>): Sponsor => ({
   id: Number(r.id),
   name: String(r.name),
@@ -2010,6 +2023,12 @@ const toSponsor = (r: Record<string, unknown>): Sponsor => ({
   clicks: Number(r.clicks),
   views: Number(r.views ?? 0),
   share: r.package === "exclusive" ? 100 : Number(r.share ?? 50),
+  kind: r.kind === "template" ? "template" : "picture",
+  title: String(r.title ?? ""),
+  subtitle: String(r.subtitle ?? ""),
+  button: String(r.button ?? ""),
+  color: String(r.color ?? ""),
+  theme: r.theme === "dark" ? "dark" : "light",
   updatedAt: Number(r.updated_at),
 });
 
@@ -2038,25 +2057,26 @@ export async function sponsorOverlap(startsOn: string, endsOn: string, exceptId:
   });
 }
 
-export type SponsorInput = { name: string; text: string; url: string; package: "shared" | "exclusive"; share: number; startsOn: string; endsOn: string; image?: { data: string; type: string } | null };
+export type SponsorInput = SponsorDesign & { name: string; text: string; url: string; package: "shared" | "exclusive"; share: number; startsOn: string; endsOn: string; image?: { data: string; type: string } | null };
 
 // Adds a booking (no id) or changes one. image: undefined keeps the current picture, null removes it.
 export async function saveSponsor(id: number | null, s: SponsorInput): Promise<number> {
   return strictly(async (c) => {
     const now = Date.now();
-    const base = [s.name, s.text, s.url, s.package, s.share, s.startsOn, s.endsOn];
+    const base = [s.name, s.text, s.url, s.package, s.share, s.startsOn, s.endsOn, s.kind, s.title, s.subtitle, s.button, s.color, s.theme];
+    const set = "name = ?, text = ?, url = ?, package = ?, share = ?, starts_on = ?, ends_on = ?, kind = ?, title = ?, subtitle = ?, button = ?, color = ?, theme = ?";
     if (id == null) {
       const r = await c.execute({
-        sql: "INSERT INTO sponsors (name, text, url, package, share, starts_on, ends_on, image, image_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        sql: "INSERT INTO sponsors (name, text, url, package, share, starts_on, ends_on, kind, title, subtitle, button, color, theme, image, image_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         args: [...base, s.image?.data ?? null, s.image?.type ?? null, now, now],
       });
       return Number(r.lastInsertRowid);
     }
     if (s.image === undefined)
-      await c.execute({ sql: "UPDATE sponsors SET name = ?, text = ?, url = ?, package = ?, share = ?, starts_on = ?, ends_on = ?, updated_at = ? WHERE id = ?", args: [...base, now, id] });
+      await c.execute({ sql: `UPDATE sponsors SET ${set}, updated_at = ? WHERE id = ?`, args: [...base, now, id] });
     else
       await c.execute({
-        sql: "UPDATE sponsors SET name = ?, text = ?, url = ?, package = ?, share = ?, starts_on = ?, ends_on = ?, image = ?, image_type = ?, updated_at = ? WHERE id = ?",
+        sql: `UPDATE sponsors SET ${set}, image = ?, image_type = ?, updated_at = ? WHERE id = ?`,
         args: [...base, s.image?.data ?? null, s.image?.type ?? null, now, id],
       });
     return id;
