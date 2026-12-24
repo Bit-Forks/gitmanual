@@ -387,6 +387,13 @@ function NetworksCard({ initial, onSaved }: { initial: { networks: AdNetworks; s
       <div className="an-nets">
         {toggle("carbon", "Carbon", "carbonads.net")}
         {toggle("ethical", "EthicalAds", "ethicalads.io")}
+        <label className="an-net">
+          <input type="checkbox" checked={draft.home} onChange={(e) => (setDraft({ ...draft, home: e.target.checked }), setState("idle"))} />
+          <span>
+            <b>Homepage ad</b> <small>Carbon&apos;s small classic ad under the hero</small>
+            {draft.home && !draft.carbon && <small className="an-missing">Carbon is off, so it won&apos;t show.</small>}
+          </span>
+        </label>
       </div>
       {both && (
         <label className="an-share">

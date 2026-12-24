@@ -18,6 +18,8 @@ import { SponsorCard } from "./sponsor-ad";
 // the page, and is loaded again on each new page, since moving between pages here doesn't reload the browser.
 // When the ad can't show (an ad blocker stopped the script, or no ad came back), the box asks for a sponsor instead.
 // EthicalAds: see ETHICAL_PUBLISHER below.
+// format="classic" (the homepage, under the hero): Carbon's small classic ad only, no sponsor, no EthicalAds and no
+// fallback; when no ad comes back, or it's switched off on /admin/sponsors, the slot just disappears.
 // Pro accounts see no ad at all: lib/adfree.ts sets a cookie, the layout marks the page before it paints (the CSS
 // hides .ad), and the script isn't loaded. Once a day the browser asks /api/pro again, which renews the cookie
 // after a renewal or removes it once Pro ends; a browser that had Pro before asks too, to pick it back up.
@@ -122,7 +124,10 @@ function adPlan(): Promise<Plan> {
   return planAsk.p;
 }
 
-export function CarbonAd({ className }: { className?: string }) {
+type Format = "cover" | "classic";
+
+export function CarbonAd({ className, format = "cover" }: { className?: string; format?: Format }) {
+  const classic = format === "classic";
   const box = useRef<HTMLDivElement>(null);
   const page = usePathname();
   const [blocked, setBlocked] = useState(false);
@@ -137,7 +142,7 @@ export function CarbonAd({ className }: { className?: string }) {
     let stop: (() => void) | undefined;
     adPlan().then(({ sponsor: s, networks }) => {
       if (gone) return;
-      const show = s && (s.package === "exclusive" || Math.random() * 100 < (s.share ?? 50)) ? s : null;
+      const show = !classic && s && (s.package === "exclusive" || Math.random() * 100 < (s.share ?? 50)) ? s : null;
       setSponsor(show);
       if (show) return;
       if (DEV) {
@@ -148,8 +153,10 @@ export function CarbonAd({ className }: { className?: string }) {
       }
       const el = box.current;
       if (!LIVE || !el) return;
-      const nets = [ETHICAL && networks.ethical && ethicalAd, CARBON && networks.carbon && carbonAd].filter((n): n is Network => Boolean(n));
-      if (Math.random() * 100 >= networks.share) nets.reverse();
+      const nets = classic
+        ? [CARBON && networks.carbon && networks.home && carbonAd("classic")].filter((n): n is Network => Boolean(n))
+        : [ETHICAL && networks.ethical && ethicalAd, CARBON && networks.carbon && carbonAd("cover")].filter((n): n is Network => Boolean(n));
+      if (!classic && Math.random() * 100 >= networks.share) nets.reverse();
       const signal = { gone: false };
       stop = () => {
         signal.gone = true;
@@ -168,9 +175,10 @@ export function CarbonAd({ className }: { className?: string }) {
       gone = true;
       stop?.();
     };
-  }, [page]);
+  }, [page, classic]);
 
-  const cls = `ad${className ? ` ${className}` : ""}`;
+  const cls = `ad${classic ? " ad-classic" : ""}${className ? ` ${className}` : ""}`;
+  if (classic && blocked) return null;
   if (sponsor) return <SponsorAd sponsor={sponsor} className={cls} />;
   if (DEV)
     return blocked ? (
@@ -212,12 +220,14 @@ const waitFor = (check: () => boolean, signal: { gone: boolean }) =>
   });
 
 // Carbon's tag goes inside the box and loads its ad there; it's added again on each page.
-const carbonAd: Network = (el, signal) =>
+const carbonAd =
+  (format: Format): Network =>
+  (el, signal) =>
   new Promise((done) => {
     const tag = document.createElement("script");
     tag.async = true;
     tag.id = "_carbonads_js";
-    tag.src = `https://cdn.carbonads.com/carbon.js?serve=${SERVE}&placement=${PLACEMENT}&format=cover`;
+    tag.src = `https://cdn.carbonads.com/carbon.js?serve=${SERVE}&placement=${PLACEMENT}&format=${format}`;
     tag.onerror = () => done(false);
     tag.onload = () => waitFor(() => shownIn(el), signal).then(done);
     el.appendChild(tag);

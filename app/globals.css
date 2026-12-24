@@ -78,6 +78,9 @@ h1, h2, h3 { text-wrap: balance; margin: 0; }
 .ad-placeholder span { font-weight: 600; color: var(--ink); }
 .ad-head { max-width: none; }
 .ad[hidden] { display: none; }
+/* Carbon's classic ad on the homepage, under the hero (app/hero.tsx): image and one line, about 330×100. */
+.ad-classic { min-height: 100px; margin-top: 22px; }
+.ad-classic.ad-placeholder { min-height: 100px; }
 /* EthicalAds' image ad is narrower than the box: centred in it (app/carbon.tsx). */
 .ad:has(> .ea-spot) { display: flex; justify-content: center; align-items: flex-start; }
 html[data-noads] .ad { display: none; } /* Pro: no ads, and no space kept for one */

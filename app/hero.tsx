@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { CarbonAd } from "./carbon";
 import type { RepoCard } from "@/lib/db";
 import { OS_LABEL, type OS } from "@/lib/os";
 import { OsIcon, ThemeIcon } from "./icons";
@@ -169,6 +170,7 @@ export function Landing({
                 "."
               )}
             </p>
+            <CarbonAd format="classic" />
           </div>
 
           <div
