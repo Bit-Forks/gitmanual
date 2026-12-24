@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { layerOf, type Architecture, type PartKind } from "@/lib/architecture";
-import { layoutDiagram, type Box } from "@/lib/diagram-layout";
+import { layoutDiagram, roundedPath, type Box } from "@/lib/diagram-layout";
 
 // Zoom from a little below "fit" (or 40%, whichever is smaller) up to 200%.
 const clampZoom = (z: number, fit: number) => Math.min(2, Math.max(Math.min(0.4, fit * 0.8), z));
@@ -260,7 +260,7 @@ export function ArchitectureDiagram({ architecture: a, fileUrl }: { architecture
                 return (
                   <path
                     key={`${l.from}>${l.to}`}
-                    d={l.points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ")}
+                    d={roundedPath(l.points)}
                     className={`dg-line${l.step ? " dg-flow" : ""}${active && !hot ? " dim" : ""}${hot ? " hot" : ""}`}
                     markerEnd="url(#dg-head)"
                   />

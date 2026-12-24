@@ -345,3 +345,28 @@ function fewestCrossings(runs: Run[]): Run[] {
   permute(runs, []);
   return best;
 }
+
+// A line as an SVG path with its corners rounded: each bend is a quarter curve of radius r, smaller when a segment is
+// short (never more than half of either side, so two bends close together don't overlap). r stays under half the
+// gap between tracks (LANE_X, LANE_Y), so lines side by side never touch at their bends. The ends stay straight, so
+// the arrowhead still points into the card.
+export function roundedPath(points: Point[], r = 10): string {
+  if (points.length < 2) return "";
+  const f = (n: number) => +n.toFixed(1);
+  let d = `M${f(points[0][0])} ${f(points[0][1])}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const [px, py] = points[i - 1], [x, y] = points[i], [nx, ny] = points[i + 1];
+    const a = Math.hypot(x - px, y - py), b = Math.hypot(nx - x, ny - y);
+    const turn = Math.abs((x - px) * (ny - y) - (y - py) * (nx - x)) > 1e-6;
+    const k = Math.min(r, a / 2, b / 2);
+    if (!turn || k < 0.5) {
+      d += ` L${f(x)} ${f(y)}`;
+      continue;
+    }
+    const sx = x - ((x - px) / a) * k, sy = y - ((y - py) / a) * k;
+    const ex = x + ((nx - x) / b) * k, ey = y + ((ny - y) / b) * k;
+    d += ` L${f(sx)} ${f(sy)} Q${f(x)} ${f(y)} ${f(ex)} ${f(ey)}`;
+  }
+  const [lx, ly] = points[points.length - 1];
+  return d + ` L${f(lx)} ${f(ly)}`;
+}

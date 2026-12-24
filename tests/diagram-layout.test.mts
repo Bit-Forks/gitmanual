@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Architecture, PartKind } from "../lib/architecture.ts";
-import { layoutDiagram, type Layout } from "../lib/diagram-layout.ts";
+import { layoutDiagram, roundedPath, type Layout } from "../lib/diagram-layout.ts";
 
 // lib/diagram-layout.ts: where "How it fits together" puts each part and how its lines run.
 const part = (name: string, kind: PartKind) => ({ name, kind, role: "r", paths: ["x"] });
@@ -130,4 +130,17 @@ test("layout: gaps widen for the lines that run down them; cards keep a readable
   const narrow = draw(webui, 360);
   assert.ok(narrow.boxes[0].w >= 196);
   assert.ok(narrow.width > 360, "wider than the space: the component scales it to fit");
+});
+
+test("layout: corners are rounded, but never more than half a short segment, and the ends stay straight", () => {
+  assert.equal(roundedPath([[0, 0], [100, 0], [100, 50]]), "M0 0 L90 0 Q100 0 100 10 L100 50");
+  // A 6px jog: each bend gets at most 3px, so the two bends don't overlap.
+  assert.equal(roundedPath([[0, 0], [50, 0], [50, 6], [100, 6]]), "M0 0 L47 0 Q50 0 50 3 L50 3 Q50 6 53 6 L100 6");
+  assert.equal(roundedPath([[0, 0], [40, 0], [80, 0]]), "M0 0 L40 0 L80 0", "no bend, no curve");
+  // Every drawn line still starts and ends where the layout put it.
+  for (const l of draw(gitdiagram).lines) {
+    const d = roundedPath(l.points);
+    const [[x0, y0], [x1, y1]] = [l.points[0], l.points[l.points.length - 1]];
+    assert.ok(d.startsWith(`M${+x0.toFixed(1)} ${+y0.toFixed(1)}`) && d.endsWith(`L${+x1.toFixed(1)} ${+y1.toFixed(1)}`));
+  }
 });
