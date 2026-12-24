@@ -81,6 +81,16 @@ h1, h2, h3 { text-wrap: balance; margin: 0; }
 /* Carbon's classic ad on the homepage, under the hero (app/hero.tsx): image and one line, about 330×100. */
 .ad-classic { min-height: 100px; margin-top: 22px; }
 .ad-classic.ad-placeholder { min-height: 100px; }
+/* Carbon sends the classic ad unstyled (each site styles it): picture left, one line right, "ads via Carbon" in the corner. */
+.ad-classic #carbonads { display: block; max-width: 330px; overflow: hidden; background: var(--sheet); border: 1.5px solid var(--line-strong); border-radius: 12px; transition: border-color 0.15s var(--ease); }
+.ad-classic #carbonads:hover { border-color: var(--ink); }
+.ad-classic #carbonads > span { position: relative; display: block; }
+.ad-classic .carbon-wrap { display: flex; align-items: stretch; }
+.ad-classic .carbon-img { flex: none; display: block; line-height: 0; }
+.ad-classic .carbon-img img { display: block; width: 100px; height: 100px; object-fit: cover; }
+.ad-classic .carbon-text { flex: 1; min-width: 0; padding: 10px 12px 24px; color: var(--ink); font: 500 13px/1.45 var(--sans); text-decoration: none; }
+.ad-classic .carbon-poweredby { position: absolute; right: 0; bottom: 0; padding: 4px 8px; border-top-left-radius: 8px; background: var(--paper); color: var(--pencil); font: 600 9px/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; text-decoration: none; }
+.ad-classic .carbon-poweredby:hover { color: var(--ink); }
 /* EthicalAds' image ad is narrower than the box: centred in it (app/carbon.tsx). */
 .ad:has(> .ea-spot) { display: flex; justify-content: center; align-items: flex-start; }
 html[data-noads] .ad { display: none; } /* Pro: no ads, and no space kept for one */
