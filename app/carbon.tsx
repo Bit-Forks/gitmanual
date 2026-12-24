@@ -178,7 +178,25 @@ export function CarbonAd({ className, format = "cover" }: { className?: string; 
   }, [page, classic]);
 
   const cls = `ad${classic ? " ad-classic" : ""}${className ? ` ${className}` : ""}`;
-  if (classic && blocked) return null;
+  if (classic) {
+    // The homepage slot: Carbon only, with a quiet "Advertise here" beside it; gone when no ad comes back.
+    if (blocked || (!DEV && !LIVE)) return null;
+    return (
+      <div className="ad-row">
+        {DEV ? (
+          <div className={`${cls} ad-placeholder`} aria-hidden="true">
+            <span>Ad (Carbon classic)</span>
+            <small>Placeholder, only in local dev</small>
+          </div>
+        ) : (
+          <div ref={box} className={cls} />
+        )}
+        <Link className="ad-row-link" href="/advertise">
+          Advertise here
+        </Link>
+      </div>
+    );
+  }
   if (sponsor) return <SponsorAd sponsor={sponsor} className={cls} />;
   if (DEV)
     return blocked ? (

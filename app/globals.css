@@ -79,7 +79,11 @@ h1, h2, h3 { text-wrap: balance; margin: 0; }
 .ad-head { max-width: none; }
 .ad[hidden] { display: none; }
 /* Carbon's classic ad on the homepage, under the hero (app/hero.tsx): image and one line, about 330×100. */
-.ad-classic { min-height: 100px; margin-top: 22px; }
+.ad-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 14px; margin-top: 22px; }
+.ad-row-link { color: var(--pencil); font-size: var(--fs-meta); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.ad-row-link:hover { color: var(--ink); text-decoration-color: currentColor; }
+html[data-noads] .ad-row { display: none; }
+.ad-classic { min-height: 100px; }
 .ad-classic.ad-placeholder { min-height: 100px; }
 /* With the homepage ad showing, less space under the hero: the ad already makes the left column end lower. */
 html:not([data-noads]) .hero:has(.ad-classic) { padding-bottom: 32px; }
