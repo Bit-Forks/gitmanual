@@ -65,11 +65,14 @@ GitManual answers those questions **before you clone anything**, and gives you s
 - **Setup script:** the same steps as one `setup.sh` or `setup.ps1`. It stops at the first error and skips what's already installed.
 - **Ask about this repo:** answers to setup questions from the repo's own files.
 - **Before you start:** the license, maintenance activity, and how widely it's used.
-- **How it fits together:** a diagram of the app's parts and what happens when you use it, each part linked to its code.
-
-<a href="https://gitmanual.com/mastodon/mastodon#diagram"><img src="docs/diagram.png" alt="How Mastodon fits together: the web page and command line tool, the web server, live updates and background jobs, and the database and Redis cache, with numbered lines for what happens when you open your timeline or post" /></a>
 
 Explore [the shelf](https://gitmanual.com/shelf) to discover public repositories people are setting up, or browse [lists](https://gitmanual.com/lists) by operating system and use case, like self-hosted apps or AI tools that run on Windows.
+
+### How it fits together
+
+A free diagram on every manual: the app's parts, how they talk, and what happens when you use it. Click a part to open its code.
+
+<a href="https://gitmanual.com/mastodon/mastodon#diagram"><img src="docs/diagram.png" alt="How Mastodon fits together: the web page and command line tool, the web server, live updates and background jobs, and the database and Redis cache, with numbered lines for what happens when you open your timeline or post" /></a>
 
 ## Free Chrome extension
 
