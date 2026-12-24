@@ -57,7 +57,7 @@ GitManual answers those questions **before you clone anything**, and gives you s
 
 ## What you get
 
-<a href="https://gitmanual.com/ollama/ollama"><img src="docs/manual.png" alt="The setup manual for ollama/ollama: 'Yes, it installs on your macOS', the license and maintenance checks, and where to start" /></a>
+<a href="https://gitmanual.com/ollama/ollama"><img src="docs/manual.png" alt="The setup manual for ollama/ollama: the license, maintenance and usage checks, 'Yes, it installs on your macOS' for an Apple Silicon Mac, and where to start: the ready-made app, the maintainers' guide, 5 steps or the project's site" /></a>
 
 - **Will it work on my device?** A yes, maybe or no for your system and chip, with the reasons. If it won't, you get alternatives that support your system.
 - **Start here:** the best way in: a download, the maintainers' own guide, a setup script or GitHub Codespaces.
