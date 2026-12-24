@@ -81,6 +81,8 @@ h1, h2, h3 { text-wrap: balance; margin: 0; }
 /* Carbon's classic ad on the homepage, under the hero (app/hero.tsx): image and one line, about 330×100. */
 .ad-classic { min-height: 100px; margin-top: 22px; }
 .ad-classic.ad-placeholder { min-height: 100px; }
+/* With the homepage ad showing, less space under the hero: the ad already makes the left column end lower. */
+html:not([data-noads]) .hero:has(.ad-classic) { padding-bottom: 32px; }
 /* Carbon sends the classic ad unstyled (each site styles it): picture left, one line right, "ads via Carbon" in the corner. */
 .ad-classic #carbonads { display: block; max-width: 330px; overflow: hidden; background: var(--sheet); border: 1.5px solid var(--line-strong); border-radius: 12px; transition: border-color 0.15s var(--ease); }
 .ad-classic #carbonads:hover { border-color: var(--ink); }
