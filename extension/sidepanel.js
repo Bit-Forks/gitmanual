@@ -687,6 +687,8 @@ $("os").addEventListener("change", (e) => {
 $("tab-ask").addEventListener("click", () => chrome.storage.local.set({ view: "ask" }));
 $("tab-diagram").addEventListener("click", () => chrome.storage.local.set({ view: "diagram" }));
 chrome.storage.onChanged.addListener((changes, area) => area === "local" && (changes.view || changes.viewAt) && chrome.storage.local.get("view").then((s) => setView(s.view)));
+$("close-panel").addEventListener("click", () => window.close());
+
 $("new-chat").addEventListener("click", () => {
   chats.set(repo, { turns: [], conversation: null, ended: false });
   save(repo);
